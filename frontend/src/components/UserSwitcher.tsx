@@ -9,9 +9,11 @@ interface UserSwitcherProps {
 }
 
 const ROLES: Array<{ key: RuntimeRole; label: string; hint: string }> = [
-  { key: "driver", label: "司机", hint: "仅业务库，internal 物理隔离" },
-  { key: "agent", label: "客服", hint: "可查 internal_playbook" },
-  { key: "admin", label: "管理员", hint: "全部知识库" },
+  { key: "buyer", label: "买家", hint: "仅业务库；只能运行时提问，进不了管理台" },
+  { key: "support", label: "客服", hint: "可查 internal_playbook，负责处理买家工单" },
+  { key: "operator", label: "运营", hint: "可查内部知识，负责退款审批" },
+  { key: "supervisor", label: "主管", hint: "全部知识库 + 管理台全权限" },
+  { key: "tester", label: "测试", hint: "全部知识库 + 管理台全权限" },
 ];
 
 export function UserSwitcher({ users, selectedUserId, onSelectUser, role, onRoleChange }: UserSwitcherProps) {
@@ -31,9 +33,9 @@ export function UserSwitcher({ users, selectedUserId, onSelectUser, role, onRole
           >
             <strong>{user.profile.nickname}</strong>
             <small>
-              {user.profile.userId} · {user.profile.driverLevel} · risk {user.profile.riskLevel}
+              {user.profile.userId} · {user.profile.buyerLevel} · risk {user.profile.riskLevel}
             </small>
-            {user.profile.userId === "driver-gray-whitelist" && (
+            {user.profile.userId === "buyer-gray-whitelist" && (
               <em className="gray-tag">灰度白名单</em>
             )}
           </button>

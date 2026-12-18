@@ -11,11 +11,14 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
+
+from store.roles import normalize_kb_roles
 
 # store/db.py -> backend/store/db.py，parents[1] 即 backend/
 BACKEND_DIR = Path(__file__).resolve().parents[1]
@@ -68,10 +71,34 @@ def init_db(db_path: Path | str | None = None) -> Path:
     connection = get_connection(path)
     try:
         connection.executescript(ddl)
+        _normalize_kb_roles(connection)
         connection.commit()
     finally:
         connection.close()
     return path
+
+
+def _normalize_kb_roles(connection: sqlite3.Connection) -> None:
+    """把老库 knowledge_bases.allowed_roles 里的 agent/admin 展开成五角色。
+
+    四角色到五角色的迁移只做这一件事：不改 kb_id，不动文档，只把授权名单换成
+    新角色名，老库启动后买家的隔离边界（看不到 internal_playbook）保持不变。
+    """
+
+    rows = connection.execute(
+        "SELECT kb_id, allowed_roles FROM knowledge_bases"
+    ).fetchall()
+    for row in rows:
+        try:
+            roles = json.loads(row["allowed_roles"] or "[]")
+        except json.JSONDecodeError:
+            continue
+        normalized = normalize_kb_roles([str(role) for role in roles])
+        if normalized != roles:
+            connection.execute(
+                "UPDATE knowledge_bases SET allowed_roles = ? WHERE kb_id = ?",
+                (json.dumps(normalized, ensure_ascii=False), row["kb_id"]),
+            )
 
 
 def list_tables(db_path: Path | str | None = None) -> list[str]:

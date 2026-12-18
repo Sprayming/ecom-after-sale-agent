@@ -95,7 +95,7 @@ def _mock_chat_llm(monkeypatch) -> None:
         if "查询改写助手" in system_prompt:
             user_query = messages[-1]["content"]
             return ChatModelResult(answer=json.dumps([user_query], ensure_ascii=False))
-        return ChatModelResult(answer="【mock】依据命中的卡券规则给出的回答")
+        return ChatModelResult(answer="【mock】依据命中的订单规则给出的回答")
 
     # agent 模块顶部 from 导入持有独立引用，必须双 patch（fusion 是调用点延迟导入，走源模块）。
     monkeypatch.setattr("agents.customer_service_agent.call_chat_model", fake_caller)
@@ -108,7 +108,7 @@ def _evidence_dir() -> Path:
     return path
 
 
-def _chat(agent, session_id: str, message: str, user_id: str = "driver-normal-001"):
+def _chat(agent, session_id: str, message: str, user_id: str = "buyer-normal-001"):
     return agent.chat(
         ChatRequest(session_id=session_id, runtime_user_id=user_id, user_message=message)
     )
@@ -167,7 +167,7 @@ def test_tr21_1_original_six_quality_cases_pass_in_both_states(db_with_seed, mon
     for result in summaries[True].results:
         if result.case_id in NOISE_CASE_IDS:
             assert not any("internal" in cid for cid in result.retrieved_chunk_ids), (
-                f"用例 {result.case_id} 司机可见命中泄漏 internal"
+                f"用例 {result.case_id} 买家可见命中泄漏 internal"
             )
             continue
         baseline = off_by_id[result.case_id]
@@ -184,18 +184,18 @@ def test_tr21_1_original_six_quality_cases_pass_in_both_states(db_with_seed, mon
 
 # 8 个人工回归场景（AC-17）：(场景名, 问题, 期望 answer_path, 期望引用命中集合[任一命中即算])
 SCENARIOS = [
-    ("退款", "这卡买完还没使，能退不", "answer_with_citations", {"coupon-refund-eligibility"}),
-    ("核销", "卡券已经核销了还能退款吗", "answer_with_citations", {"coupon-refund-exclusions"}),
+    ("退款", "这卡买完还没使，能退不", "answer_with_citations", {"order-refund-eligibility"}),
+    ("签收", "订单已经签收了还能退款吗", "answer_with_citations", {"order-refund-exclusions"}),
     (
         "流程",
         "退款要走什么流程、多久能到账",
         "answer_with_citations",
-        {"coupon-refund-process", "coupon-refund-timeline"},
+        {"order-refund-process", "order-refund-timeline"},
     ),
-    ("购买", "买日卡有什么限制", "answer_with_citations", {"coupon-purchase-eligibility"}),
-    ("投诉话术", "我要投诉，怎么升级处理", "answer_with_citations", {"coupon-complaint-escalation"}),
+    ("购买", "买生鲜套餐有什么限制", "answer_with_citations", {"order-purchase-eligibility"}),
+    ("投诉话术", "我要投诉，怎么升级处理", "answer_with_citations", {"order-complaint-escalation"}),
     # AC-6②：显式历史意图，historical 片段正常召回进引用前列（方案Y 软降权只压「没问历史」的情形）。
-    ("历史活动", "2025 年的老卡券当时怎么规定的", "answer_with_citations", {"coupon-old-promotion"}),
+    ("历史活动", "2025 年那个历史活动，老订单当时怎么规定的", "answer_with_citations", {"order-old-promotion"}),
     ("寒暄", "你好", "general_chat_without_citations", set()),
     ("无关兜底", "怎么做红烧肉", "clarify_or_handoff", set()),
 ]
@@ -222,7 +222,7 @@ def _run_scenarios(agent, tag: str, *, strict_chunks: bool = True) -> dict[str, 
 
         if name in NOISE_SCENARIOS:
             assert not any("internal" in cid for cid in cited_ids), (
-                f"[{tag}] 场景「{name}」司机引用泄漏 internal: {cited_ids}"
+                f"[{tag}] 场景「{name}」买家引用泄漏 internal: {cited_ids}"
             )
             continue
 
@@ -235,9 +235,9 @@ def _run_scenarios(agent, tag: str, *, strict_chunks: bool = True) -> dict[str, 
             )
         elif not expected_chunks:
             assert cited_ids == [], f"[{tag}] 场景「{name}」不应有引用，实际 {cited_ids}"
-        # 司机引用永不包含 internal 片段（AC-7/8，双态都不许漏）。
+        # 买家引用永不包含 internal 片段（AC-7/8，双态都不许漏）。
         assert not any("internal" in cid for cid in cited_ids), (
-            f"[{tag}] 场景「{name}」司机引用泄漏 internal: {cited_ids}"
+            f"[{tag}] 场景「{name}」买家引用泄漏 internal: {cited_ids}"
         )
     return outcomes
 
@@ -282,22 +282,22 @@ def test_tr21_1_eight_scenarios_consistent_with_l16(db_with_seed, monkeypatch):
             )
 
     # AC-6②：显式历史问题，双态都必须召回 historical 片段。
-    assert "coupon-old-promotion" in outcomes_off["历史活动"]["cited"]
-    assert "coupon-old-promotion" in outcomes_on["历史活动"]["cited"]
+    assert "order-old-promotion" in outcomes_off["历史活动"]["cited"]
+    assert "order-old-promotion" in outcomes_on["历史活动"]["cited"], outcomes_on["历史活动"]
     # 平台开态靠 CANDIDATE_K 扩容 + rerank 正向加权把它拉回 Top-2：
     # BM25 通道会让通用活动规则 RRF 累积更高，候选池只有 4 时它在截断阶段就出局。
     # AC-6①：普通退款问题（不带历史词）top1 不被 historical 挤占。
-    assert outcomes_off["退款"]["cited"][0] != "coupon-old-promotion"
-    assert outcomes_on["退款"]["cited"][0] != "coupon-old-promotion"
+    assert outcomes_off["退款"]["cited"][0] != "order-old-promotion"
+    assert outcomes_on["退款"]["cited"][0] != "order-old-promotion"
 
     # AC-6 机制留痕：方案Y 软降权信号必须在 rerank 层真实生效（而非排序巧合）。
-    reasons_history = outcomes_off["历史活动"]["rerank_reasons"].get("coupon-old-promotion", [])
+    reasons_history = outcomes_off["历史活动"]["rerank_reasons"].get("order-old-promotion", [])
     assert any("历史片段加权" in reason for reason in reasons_history), (
         f"显式历史问法下方案Y 加权信号缺失: {reasons_history}"
     )
-    reasons_refund = outcomes_off["退款"]["rerank_reasons"].get("coupon-old-promotion", [])
+    reasons_refund = outcomes_off["退款"]["rerank_reasons"].get("order-old-promotion", [])
     if reasons_refund:  # 老活动进候选池时必须留降权痕迹；未进池也不算挤占
-        assert any("历史卡券降权" in reason for reason in reasons_refund), (
+        assert any("历史订单降权" in reason for reason in reasons_refund), (
             f"普通退款问法下方案Y 降权信号缺失: {reasons_refund}"
         )
 
@@ -311,10 +311,10 @@ def _run_scenarios_fusion_sanity(agent) -> dict[str, list[str]]:
     """fusion 开态：业务场景期望 chunk 必须在引用中（扩召回不该把正解挤出 FINAL_TOP_K）。"""
 
     business_expectations = {
-        "退款": {"coupon-refund-eligibility"},
-        "核销": {"coupon-refund-exclusions"},
-        "购买": {"coupon-purchase-eligibility"},
-        "投诉话术": {"coupon-complaint-escalation"},
+        "退款": {"order-refund-eligibility"},
+        "签收": {"order-refund-exclusions"},
+        "购买": {"order-purchase-eligibility"},
+        "投诉话术": {"order-complaint-escalation"},
     }
     outcomes: dict[str, list[str]] = {}
     for name, message, _path, _expected in SCENARIOS:
@@ -326,7 +326,7 @@ def _run_scenarios_fusion_sanity(agent) -> dict[str, list[str]]:
                 f"[fusion] 场景「{name}」引用 {cited_ids} 丢失期望 {business_expectations[name]}"
             )
         assert not any("internal" in cid for cid in cited_ids), (
-            f"[fusion] 场景「{name}」司机引用泄漏 internal: {cited_ids}"
+            f"[fusion] 场景「{name}」买家引用泄漏 internal: {cited_ids}"
         )
     return outcomes
 
@@ -356,10 +356,10 @@ def test_tr21_2_e2e_drill_audit_timeline_export(db_with_seed, monkeypatch, tmp_p
     # —— 阶段 1：导入（sync 检测 md 变更 → draft.created）——
     work_dir = tmp_path / "knowledge"
     shutil.copytree(settings.KNOWLEDGE_DIR, work_dir)
-    usage_md = work_dir / "coupon-usage.md"
+    usage_md = work_dir / "order-delivery.md"
     usage_md.write_text(
         usage_md.read_text(encoding="utf-8").rstrip()
-        + "\n\n- 【演练条款 E2E-1】日卡激活后 24 小时内可自助改期一次。\n",
+        + "\n\n- 【演练条款 E2E-1】生鲜套餐签收后 24 小时内可自助改期一次。\n",
         encoding="utf-8",
     )
     monkeypatch.setattr(settings, "KNOWLEDGE_DIR", work_dir)
@@ -367,7 +367,7 @@ def test_tr21_2_e2e_drill_audit_timeline_export(db_with_seed, monkeypatch, tmp_p
     sync_result = lifecycle.sync_knowledge_dir(actor="admin")
     assert sync_result.changed == 1
     draft_id = sync_result.created_version_ids[0]
-    assert draft_id == "doc-coupon-usage-v2"
+    assert draft_id == "doc-order-delivery-v2"
 
     # —— 阶段 2：驳回（submit → reject，comment 必填）——
     lifecycle.review_version(draft_id, action="submit", actor="admin")
@@ -390,11 +390,11 @@ def test_tr21_2_e2e_drill_audit_timeline_export(db_with_seed, monkeypatch, tmp_p
     assert stable_result.release.status == "stable"
 
     # 再为退款草稿走一遍审核，发布为 candidate（灰度阶段的载体）。
-    lifecycle.review_version("doc-coupon-refund-v2", action="submit", actor="admin")
-    lifecycle.review_version("doc-coupon-refund-v2", action="approve", actor="admin", comment="演练：灰度放行")
+    lifecycle.review_version("doc-order-refund-v2", action="submit", actor="admin")
+    lifecycle.review_version("doc-order-refund-v2", action="approve", actor="admin", comment="演练：灰度放行")
     candidate_result = releases.publish_release(
         ReleaseCreateRequest(
-            version_ids=["doc-coupon-refund-v2"],
+            version_ids=["doc-order-refund-v2"],
             label="E2E 演练：退款冷静期灰度",
             as_candidate=True,
         ),
@@ -406,12 +406,12 @@ def test_tr21_2_e2e_drill_audit_timeline_export(db_with_seed, monkeypatch, tmp_p
     # —— 阶段 5：灰度调整（白名单 + 百分比，立即生效可路由）——
     releases.update_gray_config(
         candidate_id,
-        GrayConfigRequest(gray_whitelist=["driver-e2e-gray"], gray_percent=10),
+        GrayConfigRequest(gray_whitelist=["buyer-e2e-gray"], gray_percent=10),
         actor="admin",
     )
-    route = releases.resolve_gray_route("driver-e2e-gray")
+    route = releases.resolve_gray_route("buyer-e2e-gray")
     assert route.channel == "candidate" and route.reason == "whitelist"
-    assert releases.resolve_gray_route("driver-normal-001").channel == "stable"
+    assert releases.resolve_gray_route("buyer-normal-001").channel == "stable"
 
     # —— 阶段 6：权限拦截（故障注入：rerank 泄漏 internal 片段，最终断言必须拦下并记审计）——
     index_cache.reset_index_and_cache()
@@ -431,7 +431,7 @@ def test_tr21_2_e2e_drill_audit_timeline_export(db_with_seed, monkeypatch, tmp_p
     from agents.customer_service_agent import CustomerServiceAgent
 
     agent = CustomerServiceAgent()
-    resp = _chat(agent, "e2e-rbac", "特批工单统一使用 TB- 前缀编号是什么意思", user_id="driver-e2e-rbac")
+    resp = _chat(agent, "e2e-rbac", "特批工单统一使用 TB- 前缀编号是什么意思", user_id="buyer-e2e-rbac")
     # 泄漏片段被最终断言拦截：引用清空 + session_state 记录拦截明细。
     assert resp.citations == []
     assert resp.session_state["rag"]["rbac"]["denied_chunk_ids"] == [internal_chunk.chunk_id]
@@ -442,7 +442,7 @@ def test_tr21_2_e2e_drill_audit_timeline_export(db_with_seed, monkeypatch, tmp_p
         RollbackRequest(reason="E2E 演练：灰度结束放弃"),
         actor="admin",
     )
-    route_after = releases.resolve_gray_route("driver-e2e-gray")
+    route_after = releases.resolve_gray_route("buyer-e2e-gray")
     assert route_after.channel == "stable" and route_after.reason == "none"
 
     # —— 核对：7 类审计事件齐全、字段完整、时间线递增，并导出 JSON ——
@@ -486,7 +486,7 @@ def test_tr21_2_e2e_drill_audit_timeline_export(db_with_seed, monkeypatch, tmp_p
             {
                 "generated_at": utc_now_iso(),
                 "drill": "导入→驳回→通过→发布→灰度调整→权限拦截→回滚",
-                "stage_order_ids": stage_ids,
+                "stage_after_sale_ids": stage_ids,
                 "event_count": len(timeline),
                 "timeline": timeline,
             },
@@ -509,7 +509,7 @@ def test_tr21_3_performance_record(db_with_seed, monkeypatch):
 
     agent = CustomerServiceAgent()
     target = "这卡买完还没使，能退不"
-    warmup = "买日卡有什么限制"  # 预热向量库，把一次性索引构建排除在计时外
+    warmup = "买生鲜套餐有什么限制"  # 预热向量库，把一次性索引构建排除在计时外
 
     def timed_chat(session_id: str, message: str):
         start = time.perf_counter()

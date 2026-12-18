@@ -1,16 +1,16 @@
 """会话状态存储——模块级全局 dict，按 session_id + runtime_user_id 两级隔离。
 
-但司机域用 coupon_id / activity_id / order_id。
+但买家域用 order_id / activity_id / after_sale_id。
 
 存储内容：
-- pending_clarification：上一轮让用户补的参数（卡券号/活动ID/订单号）
-- verified_coupon_id / verified_activity_id / verified_order_id：验证过的业务实体
+- pending_clarification：上一轮让用户补的参数（订单号/活动ID/订单号）
+- signed_order_id / signed_activity_id / signed_after_sale_id：验证过的业务实体
 - last_intent / last_user_message：上一轮的意图和消息
 - history_messages：历史消息不落服务端，由请求体回传后在 context/builder 里压缩脱敏
 
 演化历史：
 - session-memory：模块级全局 dict，支持 pending_clarification 读写
-- runtime-context：从 Runtime Context 拿当前司机的卡券/活动列表做澄清候选
+- runtime-context：从 Runtime Context 拿当前买家的订单/活动列表做澄清候选
 - context-builder：上下文组装 + 历史压缩
 - context-compression：历史消息压缩
 
@@ -53,7 +53,7 @@ def current_memory(session_id: str, runtime_user_id: str) -> dict[str, Any]:
 def get_memory_value(session_id: str, runtime_user_id: str, key: str, default: Any = None) -> Any:
     """安全读取 memory 中的某个字段。
 
-    被谁调用：agents/customer_service_agent.py chat()（读取 verified_coupon_id 等）
+    被谁调用：agents/customer_service_agent.py chat()（读取 signed_order_id 等）
     """
     return current_memory(session_id, runtime_user_id).get(key, default)
 
@@ -61,6 +61,6 @@ def get_memory_value(session_id: str, runtime_user_id: str, key: str, default: A
 def set_memory_value(session_id: str, runtime_user_id: str, key: str, value: Any) -> None:
     """写入 memory 中的某个字段。
 
-    被谁调用：context/builder.py update_memory（写 verified_coupon_id 等）
+    被谁调用：context/builder.py update_memory（写 signed_order_id 等）
     """
     current_memory(session_id, runtime_user_id)[key] = value

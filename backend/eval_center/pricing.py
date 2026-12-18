@@ -1,6 +1,6 @@
 """跨项目 token 成本估算。
 
-driver 有真实 CostSummary；其余项目只采集到 token，需要统一换算成金额。
+buyer 有真实 CostSummary；其余项目只采集到 token，需要统一换算成金额。
 价格通过环境变量配置（单位：元 / 1K tokens），默认值只用于量级对比，
 报告会标注 cost_source=estimated，不冒充供应商账单。
 

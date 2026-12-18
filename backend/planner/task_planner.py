@@ -1,4 +1,4 @@
-"""司机域 TaskPlanner：把 chat() 里硬编码的分支判断抽象成可校验的 RoutePlan。
+"""买家域 TaskPlanner：把 chat() 里硬编码的分支判断抽象成可校验的 RoutePlan。
 
 设计原则：
 1. 规则优先：plan_by_rules() 用确定性词表生成高置信 RoutePlan，confidence >= 0.85 直接返回，省模型调用。
@@ -6,14 +6,14 @@
 3. _apply_safety_constraints() 统一高风险覆盖：退款/补偿类诉求必须走受控路径，模型不能把写动作降成轻路径。
 4. _constrain_required_tools() 用 TOOL_SPECS 白名单收窄 required_tools，避免开放未知工具。
 
-司机域 intent 取值（和 tools/planning.py 的 detect_business_fact_need 对齐）：
-- driver_refund: 退款（发起退款、退款进度、到账）
-- driver_coupon: 卡券状态（未使用张数、列表）
-- driver_verification: 核销记录
-- driver_activity: 活动完成度（达标/差几单）
-- driver_qualification: 活动资格
-- driver_income: 收入统计
-- driver_order: 单量统计
+买家域 intent 取值（和 tools/planning.py 的 detect_business_fact_need 对齐）：
+- buyer_refund: 退款（发起退款、退款进度、到账）
+- buyer_orders: 订单状态（未使用张数、列表）
+- buyer_logistics: 签收记录
+- buyer_promotion: 活动完成度（达标/差几单）
+- buyer_qualification: 活动资格
+- buyer_payment: 消费统计
+- buyer_order_stats: 单量统计
 - promotion_consult: 活动规则咨询（纯 RAG）
 - complaint: 投诉
 - general_chat: 寒暄
@@ -34,11 +34,11 @@ from api.schemas import (
     RiskLevel,
 )
 from models.router_client import plan_route_candidate
-from tools.catalog import DRIVER_TOOL_CATALOG
+from tools.catalog import BUYER_TOOL_CATALOG
 
 
 class ToolCatalog:
-    """从 DriverToolCatalog 生成工具候选列表，供 TaskPlanner 收窄 required_tools。
+    """从 BuyerToolCatalog 生成工具候选列表，供 TaskPlanner 收窄 required_tools。
 
     工具候选完全从 MCP-style 目录派生（domain / read_only / risk_level / boundary / resource_uris），
     不再在 Planner 里硬编码"哪个工具属于哪个域、哪个工具风险高"。
@@ -46,7 +46,7 @@ class ToolCatalog:
 
     def __init__(self) -> None:
         self._tools: dict[str, ToolCandidate] = {}
-        for spec in DRIVER_TOOL_CATALOG.list_tools():
+        for spec in BUYER_TOOL_CATALOG.list_tools():
             self._tools[spec.name] = ToolCandidate(
                 name=spec.name,
                 domain=spec.domain,
@@ -78,15 +78,15 @@ class ToolCatalog:
 
     @staticmethod
     def _intent_tools(intent: str) -> list[str]:
-        """司机域 intent → 候选工具映射。"""
+        """买家域 intent → 候选工具映射。"""
         mapping: dict[str, list[str]] = {
-            "driver_refund": ["get_refund_status", "get_coupon_status"],
-            "driver_coupon": ["get_coupon_status", "get_verification_record"],
-            "driver_verification": ["get_verification_record", "get_coupon_status"],
-            "driver_activity": ["get_activity_progress"],
-            "driver_qualification": ["get_activity_qualification", "get_activity_progress"],
-            "driver_income": ["get_income_summary"],
-            "driver_order": ["get_driver_order_count"],
+            "buyer_refund": ["get_refund_status", "get_order_status"],
+            "buyer_orders": ["get_order_status", "get_logistics_record"],
+            "buyer_logistics": ["get_logistics_record", "get_order_status"],
+            "buyer_promotion": ["get_promotion_progress"],
+            "buyer_qualification": ["get_promotion_qualification", "get_promotion_progress"],
+            "buyer_payment": ["get_payment_summary"],
+            "buyer_order_stats": ["get_buyer_order_count"],
             "promotion_consult": [],
             "complaint": [],
             "general_chat": [],
@@ -96,10 +96,10 @@ class ToolCatalog:
 
 
 class TaskPlanner:
-    """司机域路由规划器。"""
+    """买家域路由规划器。"""
 
-    # 卡券号/订单号识别（diver 司机域：CP-001、订单88321、8位数字）
-    COUPON_ID_PATTERN = re.compile(r"\bCP[-_]?\d{2,}\b", re.IGNORECASE)
+    # 订单号/订单号识别（diver 买家域：CP-001、订单88321、8位数字）
+    ORDER_ID_PATTERN = re.compile(r"\bCP[-_]?\d{2,}\b", re.IGNORECASE)
     ORDER_ID_PATTERN = re.compile(r"\b(?:订单|ORD)?[-_]?\d{6,}\b")
 
     # 否定模式：用户说"不是退款""不需要补偿"时，不应该命中高风险售后。
@@ -126,7 +126,7 @@ class TaskPlanner:
         )
         candidates = self.tool_catalog.candidate_summaries(rule_plan)
 
-        # 高置信直接返回规则结果，省模型调用（driver 当前模型成本高）。
+        # 高置信直接返回规则结果，省模型调用（buyer 当前模型成本高）。
         if rule_plan.confidence >= 0.85:
             constrained = self._constrain_required_tools(rule_plan, candidates)
             return constrained, self._build_trace(rule_plan, constrained, candidates)
@@ -211,76 +211,76 @@ class TaskPlanner:
     ) -> RoutePlan:
         """用确定性规则生成高置信 RoutePlan。"""
         text = user_message.strip()
-        has_coupon_id = bool(self.COUPON_ID_PATTERN.search(text))
         has_order_id = bool(self.ORDER_ID_PATTERN.search(text))
+        has_after_sale_id = bool(self.ORDER_ID_PATTERN.search(text))
         signals = self._route_signals(text)
 
-        # 优先级 1：高风险退款/补偿诉求（带卡券号/订单号 → 走受控工作流）
-        if signals["refund_action"] and (has_coupon_id or has_order_id):
+        # 优先级 1：高风险退款/补偿诉求（带订单号/订单号 → 走受控工作流）
+        if signals["refund_action"] and (has_order_id or has_after_sale_id):
             return self._decision(
-                intent="driver_refund",
+                intent="buyer_refund",
                 needs_rag=True,
                 needs_business_tools=True,
-                rag_query=self._rewrite_rag_query(text, "driver_refund"),
+                rag_query=self._rewrite_rag_query(text, "buyer_refund"),
                 confidence=0.95,
                 source="rules",
-                intents=["driver_refund"],
-                required_tools=["get_refund_status", "get_coupon_status"],
+                intents=["buyer_refund"],
+                required_tools=["get_refund_status", "get_order_status"],
                 knowledge_domains=["refund"],
                 has_realtime_fact=True,
                 risk_level="high",
                 requires_workflow=True,
-                entity_refs=["coupon_id"] if has_coupon_id else ["order_id"],
+                entity_refs=["order_id"] if has_order_id else ["after_sale_id"],
                 fallback_policy="workflow_first",
             )
 
         # 优先级 2：退款进度/到账查询（只读，不触发工作流）
         if signals["refund_query"]:
             return self._decision(
-                intent="driver_refund",
+                intent="buyer_refund",
                 needs_rag=False,
                 needs_business_tools=True,
                 rag_query=text,
                 confidence=0.9,
                 source="rules",
-                intents=["driver_refund"],
+                intents=["buyer_refund"],
                 required_tools=["get_refund_status"],
                 has_realtime_fact=True,
                 risk_level="low",
                 fallback_policy="tool_first",
             )
 
-        # 优先级 3：核销记录查询
+        # 优先级 3：签收记录查询
         if signals["verification"]:
-            tools = ["get_verification_record"]
-            if not has_coupon_id:
-                tools = ["get_coupon_status", "get_verification_record"]
+            tools = ["get_logistics_record"]
+            if not has_order_id:
+                tools = ["get_order_status", "get_logistics_record"]
             return self._decision(
-                intent="driver_verification",
+                intent="buyer_logistics",
                 needs_rag=True,
                 needs_business_tools=True,
-                rag_query=self._rewrite_rag_query(text, "driver_verification"),
-                confidence=0.9 if has_coupon_id else 0.8,
+                rag_query=self._rewrite_rag_query(text, "buyer_logistics"),
+                confidence=0.9 if has_order_id else 0.8,
                 source="rules",
-                intents=["driver_verification"],
+                intents=["buyer_logistics"],
                 required_tools=tools,
                 knowledge_domains=["usage"],
                 has_realtime_fact=True,
-                entity_refs=["coupon_id"] if has_coupon_id else [],
+                entity_refs=["order_id"] if has_order_id else [],
                 fallback_policy="tool_first_then_policy_caveat",
             )
 
-        # 优先级 4：卡券状态查询
-        if signals["coupon"]:
+        # 优先级 4：订单状态查询
+        if signals["order"]:
             return self._decision(
-                intent="driver_coupon",
+                intent="buyer_orders",
                 needs_rag=True,
                 needs_business_tools=True,
-                rag_query=self._rewrite_rag_query(text, "driver_coupon"),
+                rag_query=self._rewrite_rag_query(text, "buyer_orders"),
                 confidence=0.9,
                 source="rules",
-                intents=["driver_coupon"],
-                required_tools=["get_coupon_status"],
+                intents=["buyer_orders"],
+                required_tools=["get_order_status"],
                 knowledge_domains=["usage"],
                 has_realtime_fact=True,
                 fallback_policy="tool_first_then_policy_caveat",
@@ -288,15 +288,15 @@ class TaskPlanner:
 
         # 优先级 5：活动完成度（"活动资格"这类问题要落到优先级 6，不能被"活动"抢先命中）
         if signals["activity"] and not signals["qualification"]:
-            tools = ["get_activity_progress"]
+            tools = ["get_promotion_progress"]
             return self._decision(
-                intent="driver_activity",
+                intent="buyer_promotion",
                 needs_rag=True,
                 needs_business_tools=True,
-                rag_query=self._rewrite_rag_query(text, "driver_activity"),
+                rag_query=self._rewrite_rag_query(text, "buyer_promotion"),
                 confidence=0.85 if signals["activity_id"] else 0.75,
                 source="rules",
-                intents=["driver_activity"],
+                intents=["buyer_promotion"],
                 required_tools=tools,
                 knowledge_domains=["promotion"],
                 has_realtime_fact=True,
@@ -307,31 +307,31 @@ class TaskPlanner:
         # 优先级 6：活动资格
         if signals["qualification"]:
             return self._decision(
-                intent="driver_qualification",
+                intent="buyer_qualification",
                 needs_rag=True,
                 needs_business_tools=True,
-                rag_query=self._rewrite_rag_query(text, "driver_qualification"),
+                rag_query=self._rewrite_rag_query(text, "buyer_qualification"),
                 confidence=0.85 if signals["activity_id"] else 0.75,
                 source="rules",
-                intents=["driver_qualification"],
-                required_tools=["get_activity_qualification"],
+                intents=["buyer_qualification"],
+                required_tools=["get_promotion_qualification"],
                 knowledge_domains=["promotion"],
                 has_realtime_fact=True,
                 entity_refs=["activity_id"] if signals["activity_id"] else [],
                 fallback_policy="tool_first_then_policy_caveat",
             )
 
-        # 优先级 7：收入统计
+        # 优先级 7：消费统计
         if signals["income"]:
             return self._decision(
-                intent="driver_income",
+                intent="buyer_payment",
                 needs_rag=False,
                 needs_business_tools=True,
                 rag_query=text,
                 confidence=0.9,
                 source="rules",
-                intents=["driver_income"],
-                required_tools=["get_income_summary"],
+                intents=["buyer_payment"],
+                required_tools=["get_payment_summary"],
                 has_realtime_fact=True,
                 fallback_policy="tool_first",
             )
@@ -339,14 +339,14 @@ class TaskPlanner:
         # 优先级 8：单量统计
         if signals["order_count"]:
             return self._decision(
-                intent="driver_order",
+                intent="buyer_order_stats",
                 needs_rag=False,
                 needs_business_tools=True,
                 rag_query=text,
                 confidence=0.9,
                 source="rules",
-                intents=["driver_order"],
-                required_tools=["get_driver_order_count"],
+                intents=["buyer_order_stats"],
+                required_tools=["get_buyer_order_count"],
                 has_realtime_fact=True,
                 fallback_policy="tool_first",
             )
@@ -393,7 +393,7 @@ class TaskPlanner:
 
     @classmethod
     def _route_signals(cls, text: str) -> dict[str, bool]:
-        """收集司机域路由信号。注意：退款要区分"发起退款动作"和"查退款进度"。"""
+        """收集买家域路由信号。注意：退款要区分"发起退款动作"和"查退款进度"。"""
         # 先剥离否定模式，避免"不是退款"被误判。
         active_text = cls.NEGATED_REFUND_PATTERN.sub("", text)
 
@@ -410,11 +410,11 @@ class TaskPlanner:
 
         verification = any(
             kw in active_text
-            for kw in ("核销", "核销记录", "核销了吗", "什么时候核销", "核销时间")
+            for kw in ("签收", "签收记录", "签收了吗", "什么时候签收", "签收时间")
         )
-        coupon = any(
+        order = any(
             kw in active_text
-            for kw in ("卡券", "优惠券", "券", "还有几张", "未使用", "已过期")
+            for kw in ("订单", "商品", "还有几笔", "待发货", "已关闭")
         ) and not verification
         activity = any(
             kw in active_text
@@ -426,7 +426,7 @@ class TaskPlanner:
         )
         income = any(
             kw in active_text
-            for kw in ("收入", "卡券收入", "本月收入", "收入统计", "赚了多少")
+            for kw in ("消费", "订单消费", "本月消费", "消费统计", "赚了多少")
         )
         order_count = any(
             kw in active_text
@@ -448,7 +448,7 @@ class TaskPlanner:
             "refund_action": refund_action,
             "refund_query": refund_query,
             "verification": verification,
-            "coupon": coupon,
+            "order": order,
             "activity": activity,
             "qualification": qualification,
             "income": income,
@@ -469,17 +469,17 @@ class TaskPlanner:
         if not high_risk:
             return route_plan
 
-        intents = list(dict.fromkeys(["driver_refund", *route_plan.intents]))
+        intents = list(dict.fromkeys(["buyer_refund", *route_plan.intents]))
         domains = list(dict.fromkeys(["refund", *route_plan.knowledge_domains]))
         return route_plan.model_copy(
             update={
-                "intent": "driver_refund",
+                "intent": "buyer_refund",
                 "needs_rag": True,
                 "needs_business_tools": True,
-                "rag_query": self._rewrite_rag_query(user_message, "driver_refund"),
+                "rag_query": self._rewrite_rag_query(user_message, "buyer_refund"),
                 "confidence": max(route_plan.confidence, 0.95),
                 "intents": intents,
-                "required_tools": ["get_refund_status", "get_coupon_status"],
+                "required_tools": ["get_refund_status", "get_order_status"],
                 "knowledge_domains": domains,
                 # 高风险路径必然需要实时事实支撑资格判断。
                 "has_realtime_fact": True,
@@ -542,14 +542,14 @@ class TaskPlanner:
     def _rewrite_rag_query(text: str, intent: str) -> str:
         """为 RAG 检索生成更稳定的查询词。"""
         parts = [text]
-        if intent == "driver_refund":
-            parts.append("司机卡券退款政策 退款条件 退款期限")
-        elif intent == "driver_verification":
-            parts.append("卡券核销规则 核销记录查询")
-        elif intent == "driver_coupon":
-            parts.append("卡券使用规则 有效期 卡券状态")
-        elif intent in ("driver_activity", "driver_qualification"):
-            parts.append("司机活动规则 参与资格 达标条件")
+        if intent == "buyer_refund":
+            parts.append("买家订单退款政策 退款条件 退款期限")
+        elif intent == "buyer_logistics":
+            parts.append("订单签收规则 签收记录查询")
+        elif intent == "buyer_orders":
+            parts.append("订单使用规则 有效期 订单状态")
+        elif intent in ("buyer_promotion", "buyer_qualification"):
+            parts.append("买家活动规则 参与资格 达标条件")
         elif intent == "promotion_consult":
             parts.append("活动规则 满减 会员优惠")
         elif intent == "complaint":

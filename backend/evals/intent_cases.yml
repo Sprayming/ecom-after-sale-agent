@@ -10,7 +10,7 @@
 #   boundary   信息不足或与业务无关
 
 version: v2
-description: 意图分类 v2，120 条中文司机口语样本（v1 的 56 条 + 64 条扩充，自建，非盲测）
+description: 意图分类 v2，120 条中文买家口语样本（v1 的 56 条 + 64 条扩充，自建，非盲测）
 
 cases:
   # —— refund_request（退款/退卡） ——
@@ -19,7 +19,7 @@ cases:
     expected_intent: refund_request
     tags: [keyword]
   - case_id: refund-02
-    user_message: "这张卡券能退吗？"
+    user_message: "这张订单能退吗？"
     expected_intent: refund_request
     tags: [keyword]
   - case_id: refund-03
@@ -27,7 +27,7 @@ cases:
     expected_intent: refund_request
     tags: [paraphrase]
   - case_id: refund-04
-    user_message: "这张券我不想要了，能退吗？"
+    user_message: "这笔订单我不想要了，能退吗？"
     expected_intent: refund_request
     tags: [multi, collision]
   - case_id: refund-05
@@ -35,7 +35,7 @@ cases:
     expected_intent: refund_request
     tags: [paraphrase]
   - case_id: refund-06
-    user_message: "卡券退款多久到账？"
+    user_message: "订单退款多久到账？"
     expected_intent: refund_request
     tags: [keyword]
   - case_id: refund-07
@@ -43,7 +43,7 @@ cases:
     expected_intent: refund_request
     tags: [keyword, paraphrase]
   - case_id: refund-08
-    user_message: "这个卡券用不了，退了吧"
+    user_message: "这个订单用不了，退了吧"
     expected_intent: refund_request
     tags: [paraphrase]
   - case_id: refund-09
@@ -55,7 +55,7 @@ cases:
     expected_intent: refund_request
     tags: [keyword]
   - case_id: refund-11
-    user_message: "卡券过期了能退吗？"
+    user_message: "订单过期了能退吗？"
     expected_intent: refund_request
     tags: [paraphrase]
   - case_id: refund-12
@@ -63,17 +63,17 @@ cases:
     expected_intent: refund_request
     tags: [keyword]
 
-  # —— order_query（卡券/订单/核销状态查询） ——
+  # —— order_query（订单/订单/签收状态查询） ——
   - case_id: order-01
     user_message: "帮我查一下订单 ORD20260101001"
     expected_intent: order_query
     tags: [keyword, paraphrase]
   - case_id: order-02
-    user_message: "我的卡券核销了吗？"
+    user_message: "我的订单签收了吗？"
     expected_intent: order_query
     tags: [keyword]
   - case_id: order-03
-    user_message: "这张卡券现在什么状态？"
+    user_message: "这张订单现在什么状态？"
     expected_intent: order_query
     tags: [keyword]
   - case_id: order-04
@@ -81,15 +81,15 @@ cases:
     expected_intent: order_query
     tags: [negation, collision]
   - case_id: order-05
-    user_message: "昨天买的卡券怎么还没到账？"
+    user_message: "昨天买的订单怎么还没到账？"
     expected_intent: order_query
     tags: [keyword]
   - case_id: order-06
-    user_message: "核销记录在哪里看？"
+    user_message: "签收记录在哪里看？"
     expected_intent: order_query
     tags: [keyword]
   - case_id: order-07
-    user_message: "帮我看看这张卡有没有核销"
+    user_message: "帮我看看这张卡有没有签收"
     expected_intent: order_query
     tags: [keyword]
   - case_id: order-08
@@ -107,7 +107,7 @@ cases:
     expected_intent: promotion_consult
     tags: [keyword]
   - case_id: promo-03
-    user_message: "打折券还有吗？"
+    user_message: "满减活动还有吗？"
     expected_intent: promotion_consult
     tags: [keyword]
   - case_id: promo-04
@@ -119,7 +119,7 @@ cases:
     expected_intent: promotion_consult
     tags: [keyword, collision]
   - case_id: promo-06
-    user_message: "新司机有什么福利？"
+    user_message: "新买家有什么福利？"
     expected_intent: promotion_consult
     tags: [paraphrase]
   - case_id: promo-07
@@ -133,15 +133,15 @@ cases:
 
   # —— product_consult（卡种/商品咨询） ——
   - case_id: product-01
-    user_message: "日卡和夜卡哪个划算？"
+    user_message: "生鲜套餐和次日达套餐哪个划算？"
     expected_intent: product_consult
     tags: [keyword]
   - case_id: product-02
-    user_message: "月卡多少钱？"
+    user_message: "会员卡多少钱？"
     expected_intent: product_consult
     tags: [keyword]
   - case_id: product-03
-    user_message: "推荐一个适合我的卡券"
+    user_message: "推荐一个适合我的订单"
     expected_intent: product_consult
     tags: [keyword]
   - case_id: product-04
@@ -149,7 +149,7 @@ cases:
     expected_intent: product_consult
     tags: [keyword]
   - case_id: product-05
-    user_message: "日卡能用多久？"
+    user_message: "生鲜套餐能用多久？"
     expected_intent: product_consult
     tags: [keyword]
   - case_id: product-06
@@ -161,7 +161,7 @@ cases:
     expected_intent: product_consult
     tags: [paraphrase]
   - case_id: product-08
-    user_message: "我是夜班司机，买哪种卡合适？"
+    user_message: "我是夜班买家，买哪种卡合适？"
     expected_intent: product_consult
     tags: [paraphrase]
 
@@ -187,7 +187,7 @@ cases:
     expected_intent: complaint
     tags: [keyword]
   - case_id: complaint-06
-    user_message: "耽误我一天收入，必须赔偿"
+    user_message: "耽误我一天消费，必须赔偿"
     expected_intent: complaint
     tags: [keyword]
   - case_id: complaint-07
@@ -254,7 +254,7 @@ cases:
   # ================= v2 扩充（64 条） =================
   # refund_request
   - case_id: refund-13
-    user_message: "券买了没用上，能退不"
+    user_message: "订单买了没用上，能退不"
     expected_intent: refund_request
     tags: [paraphrase]
   - case_id: refund-14
@@ -262,7 +262,7 @@ cases:
     expected_intent: refund_request
     tags: [paraphrase]
   - case_id: refund-15
-    user_message: "我想退掉昨天买的日卡"
+    user_message: "我想退掉昨天买的生鲜套餐"
     expected_intent: refund_request
     tags: [keyword]
   - case_id: refund-16
@@ -290,13 +290,13 @@ cases:
     expected_intent: order_query
     tags: [negation, collision]
   - case_id: refund-22
-    user_message: "别给我退，我先问问核销记录"
+    user_message: "别给我退，我先问问签收记录"
     expected_intent: order_query
     tags: [negation, collision]
 
   # order_query
   - case_id: order-09
-    user_message: "我的券核销了吗"
+    user_message: "我的订单签收了吗"
     expected_intent: order_query
     tags: [keyword]
   - case_id: order-10
@@ -308,11 +308,11 @@ cases:
     expected_intent: order_query
     tags: [paraphrase]
   - case_id: order-12
-    user_message: "昨天那单核销成功了吗"
+    user_message: "昨天那单签收成功了吗"
     expected_intent: order_query
     tags: [keyword]
   - case_id: order-13
-    user_message: "卡券还有效吗"
+    user_message: "订单还有效吗"
     expected_intent: order_query
     tags: [paraphrase]
   - case_id: order-14
@@ -320,15 +320,15 @@ cases:
     expected_intent: order_query
     tags: [paraphrase]
   - case_id: order-15
-    user_message: "这笔核销记录能查一下吗"
+    user_message: "这笔签收记录能查一下吗"
     expected_intent: order_query
     tags: [keyword]
   - case_id: order-16
-    user_message: "券没到账，怎么回事"
+    user_message: "退款没到账，怎么回事"
     expected_intent: order_query
     tags: [paraphrase, collision]
   - case_id: order-17
-    user_message: "券怎么核销，顺带问下退款规则"
+    user_message: "订单怎么签收，顺带问下退款规则"
     expected_intent: order_query
     tags: [multi, collision]
 
@@ -366,13 +366,13 @@ cases:
     expected_intent: promotion_consult
     tags: [paraphrase]
   - case_id: promo-17
-    user_message: "这个券怎么退，是不是还有活动"
+    user_message: "这个订单怎么退，是不是还有活动"
     expected_intent: refund_request
     tags: [multi, collision]
 
   # product_consult
   - case_id: product-09
-    user_message: "日卡和夜卡有什么区别"
+    user_message: "生鲜套餐和次日达套餐有什么区别"
     expected_intent: product_consult
     tags: [keyword]
   - case_id: product-10
@@ -380,7 +380,7 @@ cases:
     expected_intent: product_consult
     tags: [paraphrase]
   - case_id: product-11
-    user_message: "月卡多少钱"
+    user_message: "会员卡多少钱"
     expected_intent: product_consult
     tags: [keyword]
   - case_id: product-12
@@ -404,7 +404,7 @@ cases:
     expected_intent: product_consult
     tags: [paraphrase]
   - case_id: product-17
-    user_message: "月卡和日卡哪个划算，能退吗"
+    user_message: "会员卡和生鲜套餐哪个划算，能退吗"
     expected_intent: product_consult
     tags: [multi, collision]
 

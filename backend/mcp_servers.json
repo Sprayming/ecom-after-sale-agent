@@ -1,17 +1,17 @@
 {
   "mcpServers": {
-    "driver-local": {
+    "buyer-local": {
       "type": "local",
       "module": "tools.contracts",
       "enabled": true
     },
-    "driver-refund": {
+    "buyer-refund": {
       "type": "stdio",
       "command": "python",
       "args": ["-m", "mcp_servers.refund_server"],
       "enabled": false
     },
-    "driver-marketing": {
+    "buyer-marketing": {
       "type": "http",
       "url": "https://marketing.internal/mcp",
       "headers": {"Authorization": "Bearer replace-me"},

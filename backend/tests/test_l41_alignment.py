@@ -2,7 +2,7 @@
 
 守三件事：
 1. 敏感信息（手机号/身份证/银行卡）进模型前必须打码；
-2. 卡券归属只能看当前司机的；
+2. 订单归属只能看当前买家的；
 3. 成本层要有压缩估算与预算告警，而不是只算总价。
 """
 
@@ -21,8 +21,8 @@ from rag.documents import (
     parse_front_matter,
 )
 from tools.runtime_context import (
-    ensure_coupon_owned,
-    known_coupons_from_request,
+    ensure_order_owned,
+    known_orders_from_request,
     mask_payload,
     mask_sensitive_text,
 )
@@ -65,20 +65,20 @@ def test_mask_id_card_and_bank_card():
 
 
 def test_mask_payload_walks_nested_structures():
-    payload = {"driver": {"phone": "13900001111"}, "list": ["13812345678"]}
+    payload = {"buyer": {"phone": "13900001111"}, "list": ["13812345678"]}
 
     masked = mask_payload(payload)
 
-    assert masked["driver"]["phone"] == "139****1111"
+    assert masked["buyer"]["phone"] == "139****1111"
     assert masked["list"] == ["138****5678"]
 
 
 def test_build_observation_masks_before_prompt():
     observation = ToolObservation(
-        tool_name="get_coupon_status",
+        tool_name="get_order_status",
         status="success",
         summary="查询成功",
-        data={"coupons": [{"coupon_id": "CP-1", "phone": "13812345678"}]},
+        data={"orders": [{"order_id": "CP-1", "phone": "13812345678"}]},
     )
 
     safe = build_observation(observation)
@@ -86,32 +86,32 @@ def test_build_observation_masks_before_prompt():
     assert "13812345678" not in str(safe.model_dump())
 
 
-def test_ensure_coupon_owned_enforces_and_allows_missing_owner():
-    assert ensure_coupon_owned({"driverId": "d-1"}, "d-1") is True
-    assert ensure_coupon_owned({"driver_id": "d-2"}, "d-1") is False
+def test_ensure_order_owned_enforces_and_allows_missing_owner():
+    assert ensure_order_owned({"buyerId": "d-1"}, "d-1") is True
+    assert ensure_order_owned({"buyer_id": "d-2"}, "d-1") is False
     # 没有归属信息时放行，交回下游 404 语义兜底。
-    assert ensure_coupon_owned({"coupon_id": "CP-1"}, "d-1") is True
+    assert ensure_order_owned({"order_id": "CP-1"}, "d-1") is True
 
 
-def test_known_coupons_filters_other_drivers():
+def test_known_orders_filters_other_buyers():
     request = SimpleNamespace(
         runtime_user_id="d-1",
         runtime_context={
-            "coupons": [
-                {"coupon_id": "CP-1", "driverId": "d-1"},
-                {"coupon_id": "CP-2", "driverId": "d-2"},
-                {"coupon_id": "CP-3"},
+            "orders": [
+                {"order_id": "CP-1", "buyerId": "d-1"},
+                {"order_id": "CP-2", "buyerId": "d-2"},
+                {"order_id": "CP-3"},
             ]
         },
     )
 
-    coupons = known_coupons_from_request(request)
+    orders = known_orders_from_request(request)
 
-    assert [item["coupon_id"] for item in coupons] == ["CP-1", "CP-3"]
+    assert [item["order_id"] for item in orders] == ["CP-1", "CP-3"]
 
 
 def test_observation_compression_reports_savings():
-    payload = {"coupons": [{"coupon_id": f"CP-{i}"} for i in range(50)]}
+    payload = {"orders": [{"order_id": f"CP-{i}"} for i in range(50)]}
 
     stats = estimate_observation_compression(payload)
 
@@ -202,7 +202,7 @@ def test_build_context_compresses_and_redacts_history():
 
     request = ChatRequest(
         session_id="ctx-1",
-        runtime_user_id="driver_001",
+        runtime_user_id="buyer_001",
         user_message="我已经退款了吗",
         history_messages=[
             HistoryMessage(role="user", content=f"旧消息 {index}") for index in range(6)
@@ -210,9 +210,9 @@ def test_build_context_compresses_and_redacts_history():
         + [HistoryMessage(role="user", content="我的手机号是 13812345678")],
     )
 
-    coupon_id, context_report, compression_report = build_context(request, "CP123456")
+    order_id, context_report, compression_report = build_context(request, "CP123456")
 
-    assert coupon_id == "CP123456"
+    assert order_id == "CP123456"
     assert compression_report["input_count"] == 7
     assert compression_report["kept_count"] <= 6
     joined_context = "\n".join(context_report["model_context"])

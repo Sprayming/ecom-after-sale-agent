@@ -89,7 +89,7 @@ def get_release_index(
 ) -> KnowledgeIndex:
     """按 release_id 获取（懒构建并缓存）该 release 快照的知识索引。
 
-    Task 9：聊天链路按 driver_id 解析到 release 后，用本函数取对应索引，
+    Task 9：聊天链路按 buyer_id 解析到 release 后，用本函数取对应索引，
     替代  的全局单索引。索引 version 带 release_id 前缀，检索缓存自然隔离。
     """
 
@@ -117,8 +117,8 @@ def cache_key_for(
     + 可见性范围（角色没变）。
 
     可见性必须进 key：缓存里存的是「过滤后的命中」，命中后不会再走 RBAC 过滤。
-    不带这个维度，客服先问一次，司机再问同一句就会命中客服那份缓存（含 internal），
-    被最终断言整批清空后只能得到兜底话术；反过来司机先问，客服会拿到缺内部依据的答案。
+    不带这个维度，客服先问一次，买家再问同一句就会命中客服那份缓存（含 internal），
+    被最终断言整批清空后只能得到兜底话术；反过来买家先问，客服会拿到缺内部依据的答案。
 
     None 表示「不过滤」（老路径/测试），用 `*` 占位；空集合表示「一条都不许」，
     两者必须区分，否则又会把「没配置」和「配置成空」混为一谈。
@@ -186,8 +186,8 @@ def cache_put(key: str, entry: RetrievalCacheEntry) -> None:
 def prewarm_active_release_indexes() -> None:
     """为当前活跃 stable/candidate 预构建索引与向量库（发布后/启动预热，方案 A+B）。
 
-    懒构建的「索引 + 全量 chunk embedding」原本由第一个请求的司机买单（实测约 30s）；
-    预热把这笔成本转移到发布动作与启动期，司机首问直接命中热缓存。
+    懒构建的「索引 + 全量 chunk embedding」原本由第一个请求的买家买单（实测约 30s）；
+    预热把这笔成本转移到发布动作与启动期，买家首问直接命中热缓存。
     - KNOWLEDGE_LIFECYCLE_ENABLED 读模块级常量：测试 monkeypatch settings 时预热自然跳过，
       避免测试意外触发真实 embedding API；
     - 任何失败由调用方容错（_emit_release_change 吞异常 / warmup 打印留空），不影响主流程。
@@ -222,7 +222,7 @@ def on_release_change(event: dict) -> None:
     Task 9 会把这里升级为「按 release_id 隔离失效」，旧路径注释保留。
 
     发布后预热（2026-10-18 用户拍板，方案 A）：失效后同步为新活跃 stable/candidate
-    重建索引与向量库——发布请求多等几秒，换司机首问从约 30s 降到毫秒级。
+    重建索引与向量库——发布请求多等几秒，换买家首问从约 30s 降到毫秒级。
     """
 
     reset_index_and_cache()

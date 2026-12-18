@@ -1,9 +1,10 @@
-"""RAG 平台管理 API（Task 4 起）：/admin/* 需要管理员身份。
+"""RAG 平台管理 API（Task 4 起）：/admin/* 需要后台身份。
 
 鉴权（方案 A）：
 - 人工操作：/auth/login 下发的 HttpOnly 会话 Cookie，按角色校验权限；
-- 机器调用：保留 X-Admin-Token（CI/脚本），视作 publisher；
-- 角色：viewer 只读 / editor 改草稿与提交审核 / reviewer 审核 / publisher 发布、灰度、回滚；
+- 机器调用：保留 X-Admin-Token（CI/脚本），视作主管（全权限）；
+- 角色五档：买家（进不了后台）/ 客服（工单）/ 运营（退款审批）/
+  主管与测试（全权限：角色管理、知识库上传/删减、审批、工单、发布回滚）；
 - 审计的操作人取自登录态，不再信任请求体里的 actor。
 """
 
@@ -33,14 +34,64 @@ from config import settings
 from evals.report_reader import latest_intent_report
 from rag.documents import parse_front_matter
 from services.doc_import import docx_to_markdown
-from store import lifecycle, releases, users
+from store import lifecycle, refund_requests, releases, roles, tickets, users
 from store.db import transaction
 from store.repository import write_audit
 
-READ_ROLES: tuple[str, ...] = ("viewer", "editor", "reviewer", "publisher")
+READ_ROLES: tuple[str, ...] = roles.READ_ROLES
 
 
-# —— 用户管理（仅 publisher） ——
+# —— 退款审批待办（运营 / 主管 / 测试） ——
+
+
+class RefundApprovalView(BaseModel):
+    approval_id: str
+    thread_id: str
+    session_id: str
+    order_id: str
+    after_sale_id: str = ""
+    order_status: str
+    buyer_id: str
+    buyer_name: str
+    eligibility_status: str
+    reasons: list[str] = Field(default_factory=list)
+    status: str
+    approver: str
+    comment: str
+    created_at: str
+    decided_at: str | None = None
+
+
+class ApprovalDecisionRequest(BaseModel):
+    """approved=True 通过；False 驳回（驳回必须写理由）。"""
+
+    approved: bool
+    comment: str = Field(default="", max_length=500)
+
+
+# —— 买家工单（客服处理，主管/测试兜底） ——
+
+
+class SupportTicketView(BaseModel):
+    ticket_id: str
+    session_id: str
+    buyer_id: str
+    buyer_name: str
+    category: str
+    content: str
+    status: str
+    assignee: str
+    reply: str
+    created_at: str
+    updated_at: str
+
+
+class TicketUpdateRequest(BaseModel):
+    status: str | None = None
+    reply: str | None = Field(default=None, max_length=1000)
+
+
+# —— 用户管理（仅主管/测试） ——
 
 
 class AdminAccountView(BaseModel):
@@ -80,7 +131,7 @@ class DraftCreateRequest(BaseModel):
     title: str = Field(min_length=1, max_length=120)
     kb_code: str = Field(min_length=1, max_length=40)
     content: str = Field(min_length=20, max_length=200_000)
-    audience: str = Field(default="driver", max_length=20)
+    audience: str = Field(default="buyer", max_length=20)
     change_note: str = Field(default="", max_length=200)
     doc_id: str | None = None
 
@@ -195,7 +246,7 @@ def require_admin(*allowed_roles: str):
         if x_admin_token:
             if not hmac.compare_digest(x_admin_token, settings.ADMIN_TOKEN):
                 raise HTTPException(status_code=401, detail="invalid or missing X-Admin-Token")
-            identity = AdminIdentity(username="machine", role="publisher", via="token")
+            identity = AdminIdentity(username="machine", role="supervisor", via="token")
         else:
             user = users.resolve_session(settings.DB_PATH, session_token)
             if user is None:
@@ -216,7 +267,7 @@ def require_admin(*allowed_roles: str):
 def create_admin_router() -> APIRouter:
     router = APIRouter(prefix="/admin", tags=["admin"])
 
-    @router.post("/kb/sync", response_model=SyncResult, dependencies=[Depends(require_admin("editor", "publisher"))])
+    @router.post("/kb/sync", response_model=SyncResult, dependencies=[Depends(require_admin(*roles.KNOWLEDGE_ROLES))])
     def sync_knowledge() -> SyncResult:
         """扫描 knowledge/ 目录，把变更导入为 draft（线上版本不受影响）。"""
 
@@ -245,7 +296,7 @@ def create_admin_router() -> APIRouter:
     @router.post("/kb/documents", response_model=DocVersionView)
     def create_document(
         request: DraftCreateRequest,
-        identity: AdminIdentity = Depends(require_admin("editor", "publisher")),
+        identity: AdminIdentity = Depends(require_admin(*roles.KNOWLEDGE_ROLES)),
     ) -> DocVersionView:
         """在线编辑生成草稿：只写 draft，不触碰线上版本。"""
 
@@ -269,10 +320,10 @@ def create_admin_router() -> APIRouter:
         file: UploadFile = File(...),
         kb_code: str = Form(default=""),
         title: str = Form(default=""),
-        audience: str = Form(default="driver"),
+        audience: str = Form(default="buyer"),
         change_note: str = Form(default=""),
         doc_id: str | None = Form(default=None),
-        identity: AdminIdentity = Depends(require_admin("editor", "publisher")),
+        identity: AdminIdentity = Depends(require_admin(*roles.KNOWLEDGE_ROLES)),
     ) -> DocVersionView:
         """上传 .md / .docx 生成草稿；解析结果不自动发布，仍需走审核流。"""
 
@@ -294,7 +345,7 @@ def create_admin_router() -> APIRouter:
             metadata, _ = parse_front_matter(body_md)
             title = title.strip() or str(metadata.get("title") or "")
             kb_code = kb_code.strip() or str(metadata.get("kb") or "")
-            if audience == "driver" and metadata.get("audience"):
+            if audience == "buyer" and metadata.get("audience"):
                 audience = str(metadata["audience"])
         else:
             try:
@@ -326,7 +377,7 @@ def create_admin_router() -> APIRouter:
     @router.post(
         "/releases",
         response_model=ReleasePublishResult,
-        dependencies=[Depends(require_admin("publisher"))],
+        dependencies=[Depends(require_admin(*roles.FULL_ACCESS_ROLES))],
     )
     def create_release(request: ReleaseCreateRequest) -> ReleasePublishResult:
         """发起发布：approved 版本集合 → 质量门禁 → 不可变快照（candidate/stable）。"""
@@ -356,7 +407,7 @@ def create_admin_router() -> APIRouter:
     @router.post(
         "/releases/{release_id}/gray-config",
         response_model=ReleaseView,
-        dependencies=[Depends(require_admin("publisher"))],
+        dependencies=[Depends(require_admin(*roles.FULL_ACCESS_ROLES))],
     )
     def set_gray_config(release_id: str, config: GrayConfigRequest) -> ReleaseView:
         """调整 candidate 灰度白名单/百分比；非 candidate 返回 409。"""
@@ -371,7 +422,7 @@ def create_admin_router() -> APIRouter:
     @router.post(
         "/releases/{release_id}/rollback",
         response_model=ReleaseView,
-        dependencies=[Depends(require_admin("publisher"))],
+        dependencies=[Depends(require_admin(*roles.FULL_ACCESS_ROLES))],
     )
     def rollback_release(release_id: str, request: RollbackRequest) -> ReleaseView:
         """一键回滚：candidate 作废，或历史 rolled_back 快照恢复为 stable（AC-5）。
@@ -395,11 +446,11 @@ def create_admin_router() -> APIRouter:
         response_model=GrayRoute,
         dependencies=[Depends(require_admin(*READ_ROLES))],
     )
-    def resolve_gray_route(driver_id: str = Query(..., description="司机 ID")) -> GrayRoute:
-        """调试用：查看某司机当前灰度路由结果（candidate/stable + 理由）。"""
+    def resolve_gray_route(buyer_id: str = Query(..., description="买家 ID")) -> GrayRoute:
+        """调试用：查看某买家当前灰度路由结果（candidate/stable + 理由）。"""
 
         try:
-            return releases.resolve_gray_route(driver_id)
+            return releases.resolve_gray_route(buyer_id)
         except releases.ReleaseStateError as exc:
             raise HTTPException(status_code=409, detail=str(exc))
 
@@ -420,18 +471,12 @@ def create_admin_router() -> APIRouter:
     def review_version(
         version_id: str,
         request: ReviewActionRequest,
-        identity: AdminIdentity = Depends(require_admin("editor", "reviewer", "publisher")),
+        identity: AdminIdentity = Depends(require_admin(*roles.KNOWLEDGE_ROLES)),
     ) -> DocVersionView:
-        """审核动作：submit（editor/publisher）、approve/reject（reviewer/publisher）。
+        """审核动作：submit / approve / reject，主管与测试均可执行（全权限）。
 
         reject 必须带 comment，否则 422；审计的操作人取自登录态，不接受请求体自报。
         """
-
-        required = ("editor", "publisher") if request.action == "submit" else ("reviewer", "publisher")
-        if identity.role not in required:
-            raise HTTPException(
-                status_code=403, detail=f"角色 {identity.role} 无权执行 action={request.action}"
-            )
 
         try:
             return lifecycle.review_version(
@@ -494,7 +539,7 @@ def create_admin_router() -> APIRouter:
                 )
         return events
 
-    # —— 用户管理（仅 publisher）：增删账号、改角色、重置密码、停用 ——
+    # —— 用户管理（仅主管/测试）：增删账号、改角色、重置密码、停用 ——
 
     def _audit_user_action(
         identity: AdminIdentity,
@@ -524,7 +569,7 @@ def create_admin_router() -> APIRouter:
     @router.get(
         "/users",
         response_model=list[AdminAccountView],
-        dependencies=[Depends(require_admin("publisher"))],
+        dependencies=[Depends(require_admin(*roles.FULL_ACCESS_ROLES))],
     )
     def list_accounts() -> list[AdminAccountView]:
         return [AdminAccountView(**row) for row in users.list_users(settings.DB_PATH)]
@@ -532,7 +577,7 @@ def create_admin_router() -> APIRouter:
     @router.post("/users", response_model=AdminAccountView)
     def create_account(
         request: UserCreateRequest,
-        identity: AdminIdentity = Depends(require_admin("publisher")),
+        identity: AdminIdentity = Depends(require_admin(*roles.FULL_ACCESS_ROLES)),
     ) -> AdminAccountView:
         if request.role not in users.ROLES:
             raise HTTPException(status_code=422, detail=f"未知角色: {request.role}")
@@ -557,7 +602,7 @@ def create_admin_router() -> APIRouter:
     def update_account(
         user_id: str,
         request: UserUpdateRequest,
-        identity: AdminIdentity = Depends(require_admin("publisher")),
+        identity: AdminIdentity = Depends(require_admin(*roles.FULL_ACCESS_ROLES)),
     ) -> AdminAccountView:
         account = _require_account(user_id)
 
@@ -568,13 +613,18 @@ def create_admin_router() -> APIRouter:
         if self_target and (role_changed or disabled):
             raise HTTPException(status_code=400, detail="不能停用或修改自己的角色，请让另一位管理员操作")
 
-        losing_publisher = (
-            account["role"] == "publisher"
+        losing_full_access = (
+            account["role"] in roles.FULL_ACCESS_ROLES
             and account["status"] == "active"
-            and (request.role not in (None, "publisher") or request.status not in (None, "active"))
+            and (
+                request.role is not None and request.role not in roles.FULL_ACCESS_ROLES
+                or request.status not in (None, "active")
+            )
         )
-        if losing_publisher and users.count_active_publishers(settings.DB_PATH, exclude_user_id=user_id) == 0:
-            raise HTTPException(status_code=409, detail="至少保留一个在职 publisher，否则后台将无人可发布")
+        if losing_full_access and users.count_active_superusers(settings.DB_PATH, exclude_user_id=user_id) == 0:
+            raise HTTPException(
+                status_code=409, detail="至少保留一个在职主管或测试，否则后台将无人可管"
+            )
 
         try:
             updated = users.update_user(
@@ -601,7 +651,7 @@ def create_admin_router() -> APIRouter:
     def reset_account_password(
         user_id: str,
         request: PasswordResetRequest,
-        identity: AdminIdentity = Depends(require_admin("publisher")),
+        identity: AdminIdentity = Depends(require_admin(*roles.FULL_ACCESS_ROLES)),
     ) -> AdminAccountView:
         account = _require_account(user_id)
         users.reset_password(settings.DB_PATH, user_id, request.password)
@@ -612,20 +662,151 @@ def create_admin_router() -> APIRouter:
     @router.delete("/users/{user_id}")
     def delete_account(
         user_id: str,
-        identity: AdminIdentity = Depends(require_admin("publisher")),
+        identity: AdminIdentity = Depends(require_admin(*roles.FULL_ACCESS_ROLES)),
     ) -> dict[str, bool]:
         account = _require_account(user_id)
         if account["username"] == identity.username:
             raise HTTPException(status_code=400, detail="不能删除自己的账号")
         if (
-            account["role"] == "publisher"
+            account["role"] in roles.FULL_ACCESS_ROLES
             and account["status"] == "active"
-            and users.count_active_publishers(settings.DB_PATH, exclude_user_id=user_id) == 0
+            and users.count_active_superusers(settings.DB_PATH, exclude_user_id=user_id) == 0
         ):
-            raise HTTPException(status_code=409, detail="至少保留一个在职 publisher")
+            raise HTTPException(status_code=409, detail="至少保留一个在职主管或测试")
 
         users.delete_user(settings.DB_PATH, user_id)
         _audit_user_action(identity, "rbac.user.delete", account, before={"role": account["role"]})
         return {"ok": True}
+
+    # —— 退款审批待办（运营/主管/测试）：买家发起、后台审批 ——
+
+    @router.get(
+        "/approvals",
+        response_model=list[RefundApprovalView],
+        dependencies=[Depends(require_admin(*roles.REFUND_APPROVAL_ROLES))],
+    )
+    def list_refund_approvals(
+        status: str | None = Query(
+            default="pending",
+            description="pending/approved/rejected/cancelled；传空表示全部",
+        ),
+        limit: int = Query(default=100, ge=1, le=500),
+    ) -> list[RefundApprovalView]:
+        """退款审批列表：默认只看待审批，按发起时间新到旧。"""
+
+        return [
+            RefundApprovalView(**row)
+            for row in refund_requests.list_requests(status or None, limit=limit)
+        ]
+
+    @router.post("/approvals/{approval_id}/decision", response_model=RefundApprovalView)
+    def decide_refund_approval(
+        approval_id: str,
+        request: ApprovalDecisionRequest,
+        identity: AdminIdentity = Depends(require_admin(*roles.REFUND_APPROVAL_ROLES)),
+    ) -> RefundApprovalView:
+        """审批退款：通过/驳回都会恢复挂起的 LangGraph 图。
+
+        - 通过 → 图继续走完，approval_results 落库；
+        - 驳回必须写理由（422）；恢复失败/状态漂移返回 409，单子继续留在待办。
+        """
+
+        approval = refund_requests.get(approval_id)
+        if approval is None:
+            raise HTTPException(status_code=404, detail=f"approval not found: {approval_id}")
+        if approval["status"] != refund_requests.PENDING:
+            raise HTTPException(
+                status_code=409, detail=f"该审批单已处理（当前状态 {approval['status']}）"
+            )
+        comment = request.comment.strip()
+        if not request.approved and not comment:
+            raise HTTPException(status_code=422, detail="驳回必须填写理由")
+
+        from workflows.resume import resume_refund_workflow
+
+        result = resume_refund_workflow(
+            thread_id=approval["thread_id"],
+            approval_id=approval_id,
+            approved=request.approved,
+            approver=identity.username,
+            comment=comment,
+        )
+        outcome = str(result.get("status") or "")
+        if outcome in ("no_pending_graph", "already_processed"):
+            raise HTTPException(
+                status_code=409, detail=f"审批无法恢复：{result.get('reason') or outcome}"
+            )
+        if outcome in ("blocked", "resume_failed"):
+            reason = result.get("reason") or result.get("error") or outcome
+            raise HTTPException(status_code=409, detail=f"审批未生效：{reason}")
+
+        updated = refund_requests.get(approval_id)
+        if updated is None:
+            raise HTTPException(status_code=404, detail=f"approval not found: {approval_id}")
+
+        with transaction(settings.DB_PATH) as connection:
+            write_audit(
+                connection,
+                actor=identity.username,
+                action="refund.approved" if request.approved else "refund.rejected",
+                target_type="approval",
+                target_id=approval_id,
+                before={"status": approval["status"]},
+                after={"status": updated["status"]},
+                comment=comment,
+            )
+        return RefundApprovalView(**updated)
+
+    # —— 工单（客服处理，主管/测试兜底）：买家在运行时提交 ——
+
+    @router.get(
+        "/tickets",
+        response_model=list[SupportTicketView],
+        dependencies=[Depends(require_admin(*roles.TICKET_ROLES))],
+    )
+    def list_support_tickets(
+        status: str | None = Query(default=None, description="open/processing/resolved；空表示全部"),
+        limit: int = Query(default=100, ge=1, le=500),
+    ) -> list[SupportTicketView]:
+        return [
+            SupportTicketView(**row)
+            for row in tickets.list_tickets(status or None, limit=limit)
+        ]
+
+    @router.patch("/tickets/{ticket_id}", response_model=SupportTicketView)
+    def update_support_ticket(
+        ticket_id: str,
+        request: TicketUpdateRequest,
+        identity: AdminIdentity = Depends(require_admin(*roles.TICKET_ROLES)),
+    ) -> SupportTicketView:
+        """客服接单/回复/结单；处理人自动记成当前登录账号。"""
+
+        ticket = tickets.get(ticket_id)
+        if ticket is None:
+            raise HTTPException(status_code=404, detail=f"ticket not found: {ticket_id}")
+        try:
+            updated = tickets.update(
+                ticket_id,
+                status=request.status,
+                reply=request.reply,
+                assignee=identity.username,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc))
+        if updated is None:
+            raise HTTPException(status_code=404, detail=f"ticket not found: {ticket_id}")
+
+        with transaction(settings.DB_PATH) as connection:
+            write_audit(
+                connection,
+                actor=identity.username,
+                action="support.ticket.update",
+                target_type="ticket",
+                target_id=ticket_id,
+                before={"status": ticket["status"]},
+                after={"status": updated["status"]},
+                comment=request.reply or "",
+            )
+        return SupportTicketView(**updated)
 
     return router

@@ -28,9 +28,9 @@ const DEFAULT_USERS: DemoUser[] = [
 export function useAgentChat() {
   const [users] = useState<DemoUser[]>(DEFAULT_USERS);
   const [selectedUserId, setSelectedUserId] = useState("650911324998175");
-  // Task 19：调试台角色切换（driver/agent/admin）。后端只信请求顶层 runtime_role，
-  // agent/admin 可见 internal_playbook 库，driver 被硬隔离（TR-19.2 验证点）。
-  const [role, setRole] = useState<RuntimeRole>("driver");
+  // 五角色统一口径（buyer/support/operator/supervisor/tester）。后端只信请求顶层
+  // runtime_role：买家被硬隔离在业务库，客服及以上可见 internal_playbook（TR-19.2）。
+  const [role, setRole] = useState<RuntimeRole>("buyer");
   const [messages, setMessages] = useState<Message[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [activeResponse, setActiveResponse] = useState<ChatResponse | null>(null);
@@ -65,8 +65,8 @@ export function useAgentChat() {
         session_id: sessionId,
         runtime_user_id: selectedUser.profile.userId,
         runtime_role: role,
-        runtime_driver_name: selectedUser.profile.nickname,
-        runtime_driver_level: selectedUser.profile.driverLevel,
+        runtime_buyer_name: selectedUser.profile.nickname,
+        runtime_buyer_level: selectedUser.profile.buyerLevel,
         runtime_risk_level: selectedUser.profile.riskLevel,
         user_message: content,
         debug: true,

@@ -154,7 +154,7 @@ def merge_candidates(*candidate_groups: list[KnowledgeHit]) -> list[KnowledgeHit
 
 # 稀有词表：出现即高区分度的长尾精确词，命中权重 ×2（BM25 的直觉：稀有词比泛词更能锁定规则）。
 # 只影响打分不影响匹配，词表全集在 planning.SCENE_KEYWORD_TERMS。
-KEYWORD_RARE_TERMS = {"12315", "时段卡", "夜卡", "原路退回", "未到账", "到账时效", "转人工", "2025", "双11", "赠券"}
+KEYWORD_RARE_TERMS = {"12315", "定时达", "生鲜套餐", "原路退回", "未到账", "到账时效", "转人工", "2025", "双11", "赠券"}
 # 关键词归一化除数：把几个关键词累计命中的分数压回 0-1，方便和向量分放在同一视图里比较。
 KEYWORD_SCORE_NORMALIZER = 8
 
@@ -214,6 +214,8 @@ def merge_hybrid_hits(
     vector_hits: list[KnowledgeHit],
     keyword_hits: list[KnowledgeHit],
     bm25_hits: list[KnowledgeHit] | None = None,
+    *,
+    asks_for_history: bool = False,
 ) -> list[KnowledgeHit]:
     """合并向量/关键词/BM25 三路召回：按 chunk_id 去重，叠加场景/时效小权重。
 
@@ -251,8 +253,12 @@ def merge_hybrid_hits(
             if plan.scene != "unknown" and hit.chunk.topic and hit.chunk.topic in plan.allowed_topics
             else 0.0
         )
+        # 用户明确问历史时不再做时效降权：否则「-0.10 降权 + reranker +0.15 加权」几乎互相抵消，
+        # 历史片段仍会被现行规则挤出 Top-K（AC-6②）。
         freshness_boost = (
-            FRESHNESS_BOOST_ACTIVE if hit.chunk.effective_status == "active" else FRESHNESS_BOOST_HISTORICAL
+            FRESHNESS_BOOST_ACTIVE
+            if hit.chunk.effective_status == "active"
+            else (0.0 if asks_for_history else FRESHNESS_BOOST_HISTORICAL)
         )
         # Hybrid 是互补召回：任一路有强证据都该留下，再叠加场景路由和时效信号。
         base_score = max(hit.vector_score, hit.keyword_score, hit.bm25_score)
@@ -262,7 +268,7 @@ def merge_hybrid_hits(
         reasons = [f"{source}召回" for source in hit.sources]
         if route_boost:
             reasons.append(f"{plan.scene}场景主题命中")
-        if hit.chunk.effective_status == "historical":
+        if hit.chunk.effective_status == "historical" and not asks_for_history:
             reasons.append("历史片段时效降权")
         final_hits.append(hit.model_copy(update={"score": score, "rerank_reasons": reasons}))
     return sorted(final_hits, key=lambda hit: hit.score, reverse=True)[:CANDIDATE_K]
@@ -273,6 +279,8 @@ def merge_hybrid_hits_rrf(
     vector_hits: list[KnowledgeHit],
     keyword_hits: list[KnowledgeHit],
     bm25_hits: list[KnowledgeHit] | None = None,
+    *,
+    asks_for_history: bool = False,
 ) -> list[KnowledgeHit]:
     """三路 RRF 融合：向量 / 关键词 / BM25 各成一份 ranked list，按名次合并。
 
@@ -313,8 +321,12 @@ def merge_hybrid_hits_rrf(
             if plan.scene != "unknown" and hit.chunk.topic and hit.chunk.topic in plan.allowed_topics
             else 0.0
         )
+        # 用户明确问历史时不再做时效降权：否则「-0.10 降权 + reranker +0.15 加权」几乎互相抵消，
+        # 历史片段仍会被现行规则挤出 Top-K（AC-6②）。
         freshness_boost = (
-            FRESHNESS_BOOST_ACTIVE if hit.chunk.effective_status == "active" else FRESHNESS_BOOST_HISTORICAL
+            FRESHNESS_BOOST_ACTIVE
+            if hit.chunk.effective_status == "active"
+            else (0.0 if asks_for_history else FRESHNESS_BOOST_HISTORICAL)
         )
         # RRF 名次分与三路最高原始分各占一半：保留多路互补，又不丢单路分数差距。
         raw_norm = best_score.get(chunk_id, 0.0) / max_raw
@@ -325,7 +337,7 @@ def merge_hybrid_hits_rrf(
         reasons = [f"{source}召回" for source in hit.sources if source != "fusion"]
         if route_boost:
             reasons.append(f"{plan.scene}场景主题命中")
-        if hit.chunk.effective_status == "historical":
+        if hit.chunk.effective_status == "historical" and not asks_for_history:
             reasons.append("历史片段时效降权")
         scored.append((combined, hit.model_copy(update={"score": score, "rerank_reasons": reasons})))
     scored.sort(key=lambda item: item[0], reverse=True)

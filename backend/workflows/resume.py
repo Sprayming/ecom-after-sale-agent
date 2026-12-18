@@ -18,7 +18,8 @@ from __future__ import annotations
 from typing import Any
 
 from store import approvals
-from integrations.driver_service_client import driver_coupon_fact_from_service
+from store import refund_requests
+from integrations.buyer_service_client import buyer_orders_fact_from_service
 from workflows.after_sale_graph import get_refund_graph
 
 try:
@@ -39,61 +40,61 @@ def _already_processed(thread_id: str, approval_id: str, row: Any) -> dict[str, 
     }
 
 
-def _recheck_coupon_state(values: dict[str, Any]) -> dict[str, Any]:
-    """恢复前复核券状态，防止审批等待期间业务事实漂移。
+def _recheck_order_state(values: dict[str, Any]) -> dict[str, Any]:
+    """恢复前复核订单状态，防止审批等待期间业务事实漂移。
 
-    审批可能要等几小时：这期间券可能被核销、过期或被转走。冻结状态在 checkpoint
+    审批可能要等几小时：这期间订单可能被签收、关闭或被退款。冻结状态在 checkpoint
     的 state 里（发起时写入），恢复前重新查一次当前状态，不一致就不恢复。
 
     三种结果：
     - passed=False / business_fact_drift：状态变了 → 拒绝恢复，单子仍挂在审批节点
-    - passed=False / coupon_not_found：券已不在该司机名下 → 拒绝恢复
+    - passed=False / order_not_found：订单已不在该买家名下 → 拒绝恢复
     - passed=True  / recheck_unavailable：后端不可用 → 放行，但显式标记，审计可见
     """
 
-    coupon_id = str(values.get("coupon_id") or "").strip()
-    driver_id = str(values.get("runtime_user_id") or "").strip()
-    frozen_status = str(values.get("coupon_status") or "")
+    order_id = str(values.get("order_id") or "").strip()
+    buyer_id = str(values.get("runtime_user_id") or "").strip()
+    frozen_status = str(values.get("order_status") or "")
 
     # 没冻结到必要信息（老 checkpoint / 测试直调）→ 不阻断，但标明跳过了复核。
-    if not coupon_id or not driver_id:
+    if not order_id or not buyer_id:
         return {"passed": True, "reason": "recheck_skipped", "mismatches": {}}
 
-    coupons, user_matched = driver_coupon_fact_from_service(driver_id)
+    orders, user_matched = buyer_orders_fact_from_service(buyer_id)
     if not user_matched:
         return {
             "passed": False,
-            "reason": "coupon_owner_mismatch",
-            "mismatches": {"driver_id": {"frozen": driver_id, "current": None}},
+            "reason": "order_owner_mismatch",
+            "mismatches": {"buyer_id": {"frozen": buyer_id, "current": None}},
         }
-    if coupons is None:
+    if orders is None:
         # 后端不可用：不阻断（审批已等很久，网络抖动不该让单子永久卡住），
         # 但把 recheck_unavailable 带回去，别让「没复核」看起来像「复核通过」。
         return {"passed": True, "reason": "recheck_unavailable", "mismatches": {}}
 
-    items = coupons if isinstance(coupons, list) else []
+    items = orders if isinstance(orders, list) else []
     current = next(
         (
             item
             for item in items
-            if str(item.get("coupon_id") or item.get("couponId") or "").upper()
-            == coupon_id.upper()
+            if str(item.get("order_id") or item.get("orderId") or "").upper()
+            == order_id.upper()
         ),
         None,
     )
     if current is None:
         return {
             "passed": False,
-            "reason": "coupon_not_found",
-            "mismatches": {"coupon_id": {"frozen": coupon_id, "current": None}},
+            "reason": "order_not_found",
+            "mismatches": {"order_id": {"frozen": order_id, "current": None}},
         }
 
-    # 只比状态：状态决定资格（unused 可退 / verified 看 48h / expired 不可退），
-    # 比 verified_at 字符串会因格式差异误报。
+    # 只比状态：状态决定资格（unshipped 可退 / signed 看 7 天窗口 / closed 不可退），
+    # 比 signed_at 字符串会因格式差异误报。
     current_status = str(current.get("status") or "")
     mismatches: dict[str, Any] = {}
     if current_status != frozen_status:
-        mismatches["coupon_status"] = {"frozen": frozen_status, "current": current_status}
+        mismatches["order_status"] = {"frozen": frozen_status, "current": current_status}
 
     return {
         "passed": not mismatches,
@@ -149,7 +150,7 @@ def resume_refund_workflow(
             "thread_id": thread_id,
         }
 
-    # 恢复前复核：审批可能等了数小时，券状态可能已被核销/过期/转走。
+    # 恢复前复核：审批可能等了数小时，订单状态可能已被签收/关闭/退款。
     # 冻结状态在 checkpoint 的 state 里，这里重新查一次当前状态；不一致就不恢复。
     # 作废不做复核：状态漂移本身就是最常见的作废理由。
     recheck: dict[str, Any] = {
@@ -158,7 +159,7 @@ def resume_refund_workflow(
         "mismatches": {},
     }
     if not cancel:
-        recheck = _recheck_coupon_state(dict(snapshot.values or {}))
+        recheck = _recheck_order_state(dict(snapshot.values or {}))
         if not recheck["passed"]:
             return {
                 "status": "blocked",
@@ -204,6 +205,19 @@ def resume_refund_workflow(
         approver=approver,
         comment=decision_comment,
     )
+
+    # 后台待办同步收口：作废/通过/驳回都要从「待审批」列表里消失。
+    decision_status = "cancelled" if cancel else ("approved" if approved else "rejected")
+    try:
+        refund_requests.mark_decided(
+            thread_id,
+            approval_id,
+            status=decision_status,
+            approver=approver,
+            comment=decision_comment,
+        )
+    except Exception:  # noqa: BLE001 - 待办表写失败不影响审批结论（已在 approval_results 落库）
+        pass
 
     eligibility = result.get("eligibility")
     decision = result.get("approval_decision") or {}

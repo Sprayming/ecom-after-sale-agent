@@ -1,5 +1,5 @@
 schema_version: prompt_registry_v1
-description: 司机卡券退款 Agent 的轻量 Prompt 注册表，只管理稳定规则片段。
+description: 电商订单售后（退款）Agent 的轻量 Prompt 注册表，只管理稳定规则片段。
 
 prompts:
   - name: prompt_security
@@ -16,7 +16,7 @@ prompts:
     load: always
     priority: 90
     status: active
-    description: 网约车司机端卡券客服 Agent 的角色和事实来源边界。
+    description: 电商买家端订单售后客服 Agent 的角色和事实来源边界。
 
   - name: route_contract
     level: task_contract

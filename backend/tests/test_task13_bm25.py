@@ -1,6 +1,6 @@
 """Task 13 验证：BM25 硬关键词专路（TR-13.1 / TR-13.2）。
 
-TR-13.1：「P-REF-001」「周末日卡」精确查询对应 chunk 融合后排名第一，score_breakdown 有 bm25 分；
+TR-13.1：「P-REF-001」「周末生鲜套餐」精确查询对应 chunk 融合后排名第一，score_breakdown 有 bm25 分；
 TR-13.2：用测试替身替换 SearchEngine 后链路正常。
 """
 
@@ -52,16 +52,16 @@ def test_tr13_1_policy_code_exact_match_ranks_first(db_with_seed):
 
 
 def test_tr13_1_product_name_exact_match_ranks_first(db_with_seed):
-    """「周末日卡」精确查询，含该商品名的 chunk 在 BM25 结果中排名第一。"""
+    """「周末生鲜套餐」精确查询，含该商品名的 chunk 在 BM25 结果中排名第一。"""
 
     idx = index_cache.get_release_index("rel-0001", db_path=db_with_seed)
     engine = BM25Local(list(idx.chunks_by_id.values()))
 
-    hits = engine.search("周末日卡", top_k=5)
+    hits = engine.search("周末生鲜套餐", top_k=5)
     assert hits, "BM25 应返回命中"
     top = hits[0]
-    assert "周末日卡" in top.chunk.product_names, (
-        f"top chunk 应含周末日卡，实际 product_names={top.chunk.product_names}"
+    assert "周末生鲜套餐" in top.chunk.product_names, (
+        f"top chunk 应含周末生鲜套餐，实际 product_names={top.chunk.product_names}"
     )
     assert top.bm25_score >= 0.9
 
@@ -78,8 +78,8 @@ def test_tr13_1_agent_chat_has_bm25_score_in_breakdown(db_with_seed, monkeypatch
     agent = CustomerServiceAgent()
     req = ChatRequest(
         session_id="s1",
-        runtime_user_id="driver-001",
-        runtime_role="driver",
+        runtime_user_id="buyer-001",
+        runtime_role="buyer",
         user_message="P-REF-001 规则是什么",
     )
     resp = agent.chat(req)

@@ -1,4 +1,4 @@
-""" 司机域退款政策模块。 """
+""" 买家域退款政策模块。 """
 
 from policies.refund_policy import (
     REFUND_POLICIES,

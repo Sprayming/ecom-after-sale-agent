@@ -2,7 +2,7 @@
 
 原则：
 - 只读各项目已有产物，不伪造数据；
-- 能跑到节点级的（driver）用真实 trace_events；
+- 能跑到节点级的（buyer）用真实 trace_events；
 - 只有 Agent 级产物的（ride / java / training）如实标注「无节点级 trace」；
 - 产物缺失时返回 not_run，而不是空表冒充通过。
 """
@@ -17,12 +17,12 @@ from typing import Any
 from . import baseline, catalog, pricing, store
 
 COURSES_ROOT = Path(__file__).resolve().parents[3]
-DRIVER_DIR = COURSES_ROOT / "driver-coupon-refund-agent"
-RIDE_PY = COURSES_ROOT / "ride-nl2sql-python"
-RIDE_JAVA = COURSES_ROOT / "ride-nl2sql-java"
+BUYER_DIR = COURSES_ROOT / "buyer-order-refund-agent"
+RIDE_PY = COURSES_ROOT / "ecom-nl2sql-python"
+RIDE_JAVA = COURSES_ROOT / "ecom-nl2sql-java"
 LINK_AB_REPORT = RIDE_PY / "eval" / "reports" / "link_ab.json"
 TRAINING = COURSES_ROOT / "training-agent"
-DATA_PLATFORM = COURSES_ROOT / "ride-data-platform"
+DATA_PLATFORM = COURSES_ROOT / "ecom-data-platform"
 EVAL_HUB = COURSES_ROOT / "ai-data-eval-gate"
 
 # 质量巡检只覆盖真实 DWD 宽表，与 agent/quality_watch.py 的 REAL_DQ_TABLES 保持一致
@@ -30,16 +30,16 @@ DQ_TABLES = (
     "dwd_bill_recon",
     "dwd_capacity_day",
     "dwd_card_revenue",
-    "dwd_coupon_day",
-    "dwd_coupon_driver",
-    "dwd_driver_assessment",
+    "dwd_order_day",
+    "dwd_order_buyer",
+    "dwd_buyer_assessment",
     "dwd_fin_completion",
     "dwd_hourly",
     "dwd_marketing",
     "dwd_order_funnel",
 )
 
-# driver 的 trace event_type → 客服总控 Agent 节点
+# buyer 的 trace event_type → 客服总控 Agent 节点
 _EVENT_NODE = {
     "intent": "intent",
     "prompt_security_blocked": "security",
@@ -215,12 +215,12 @@ def _nodes_from_step_stats(spec_nodes: list[dict], stats: dict[str, dict[str, An
 
 
 # ===========================================================================
-# driver-coupon-refund-agent
+# buyer-order-refund-agent
 # ===========================================================================
 
 
-def _collect_driver() -> dict[str, Any]:
-    project = catalog.get_project("driver-coupon-refund-agent")
+def _collect_buyer() -> dict[str, Any]:
+    project = catalog.get_project("buyer-order-refund-agent")
     reg = store.latest_run("regression")
     cases = store.list_cases(reg["run_id"]) if reg else []
     intent = store.latest_run("intent_bakeoff")
@@ -243,7 +243,7 @@ def _collect_driver() -> dict[str, Any]:
             }
         )
 
-    # token 口径：driver 优先用模型平台 usage，缺失时才本地估算。
+    # token 口径：buyer 优先用模型平台 usage，缺失时才本地估算。
     token_sources = {
         (event.get("data") or {}).get("token_source")
         for events in events_by_session.values()
@@ -251,11 +251,11 @@ def _collect_driver() -> dict[str, Any]:
         if event.get("event_type") == "cost_recorded"
     }
     if "model_usage" in token_sources:
-        driver_token_source = "model_usage"
+        buyer_token_source = "model_usage"
     elif "local_estimate" in token_sources:
-        driver_token_source = "local_estimate"
+        buyer_token_source = "local_estimate"
     else:
-        driver_token_source = "model_usage_or_local"
+        buyer_token_source = "model_usage_or_local"
 
     node_stats: dict[str, dict[str, int]] = {}
     for events in events_by_session.values():
@@ -340,7 +340,7 @@ def _collect_driver() -> dict[str, Any]:
             "total_tokens": sum(case["tokens"] for case in cases),
             "total_cost_cny": total_cost,
             "cost_source": "actual_cost_summary",
-            "token_source": driver_token_source,
+            "token_source": buyer_token_source,
             "trace_events": sum(len(events) for events in events_by_session.values()),
         },
         regression=[
@@ -455,12 +455,12 @@ def _collect_driver() -> dict[str, Any]:
 
 
 # ===========================================================================
-# ride-nl2sql-python
+# ecom-nl2sql-python
 # ===========================================================================
 
 
 def _collect_ride_python() -> dict[str, Any]:
-    project = catalog.get_project("ride-nl2sql-python")
+    project = catalog.get_project("ecom-nl2sql-python")
     report = _read_json(RIDE_PY / "eval" / "reports" / "latest.json") or {}
     by_agent = {
         item.get("agent"): item
@@ -598,7 +598,7 @@ def _collect_ride_python() -> dict[str, Any]:
 
 
 # ===========================================================================
-# ride-nl2sql-java
+# ecom-nl2sql-java
 # ===========================================================================
 
 
@@ -632,7 +632,7 @@ def _java_node_trace_stats(limit: int = 2000) -> dict[str, dict[str, Any]]:
 
 
 def _collect_java() -> dict[str, Any]:
-    project = catalog.get_project("ride-nl2sql-java")
+    project = catalog.get_project("ecom-nl2sql-java")
     gold = _read_json(RIDE_JAVA / "eval" / "nl2sql" / "reports" / "latest.json") or {}
     e2e = _read_json(RIDE_JAVA / "eval" / "nl2sql" / "reports" / "latest_e2e.json") or {}
     spec = project["agents"][0]
@@ -1008,7 +1008,7 @@ def _data_quality_rules(dt: str) -> list[dict[str, Any]]:
 
 
 def _collect_data_platform() -> dict[str, Any]:
-    project = catalog.get_project("ride-data-platform")
+    project = catalog.get_project("ecom-data-platform")
     spec = project["agents"][0]
     report = _read_json(DATA_PLATFORM / "dashboard" / "reports" / "quality_latest.json") or {}
     summary = report.get("summary") or {}
@@ -1333,11 +1333,11 @@ def _project_summary(project: dict[str, Any]) -> dict[str, Any]:
 
 def build_projects() -> list[dict[str, Any]]:
     collectors = {
-        "driver-coupon-refund-agent": _collect_driver,
-        "ride-nl2sql-python": _collect_ride_python,
-        "ride-nl2sql-java": _collect_java,
+        "buyer-order-refund-agent": _collect_buyer,
+        "ecom-nl2sql-python": _collect_ride_python,
+        "ecom-nl2sql-java": _collect_java,
         "training-agent": _collect_training,
-        "ride-data-platform": _collect_data_platform,
+        "ecom-data-platform": _collect_data_platform,
         "ai-data-eval-gate": _collect_eval_hub,
     }
     projects = []

@@ -2,28 +2,28 @@
 # 每个用例：用户消息 → 预期 intent → 预期 next_action
 
 cases:
-  - case_id: "faq-coupon-rules"
-    user_message: "未使用的卡券可以退款吗？"
+  - case_id: "faq-order-rules"
+    user_message: "待发货的订单可以退款吗？"
     expected_intent: "refund_request"
-    # 这是规则咨询，不是退款办理：应直接回答政策，不要求补卡券号。
+    # 这是规则咨询，不是退款办理：应直接回答政策，不要求补订单号。
     expected_next_action: "answer_user"
 
-  - case_id: "refund-request-no-coupon"
+  - case_id: "refund-request-no-order"
     user_message: "我要退款"
     expected_intent: "refund_request"
     expected_next_action: "ask_clarification"
 
-  - case_id: "refund-request-with-coupon"
+  - case_id: "refund-request-with-order"
     user_message: "我要退款 CP20260101001"
     expected_intent: "refund_request"
     expected_next_action: "route_to_controlled_workflow"
-    # 用例引用了具体券号，必须同时提供该券的归属与状态，否则会走「查不到券」的兜底分支。
+    # 用例引用了具体订单号，必须同时提供该订单的归属与状态，否则会走「查不到订单」的兜底分支。
     runtime_context:
-      coupons:
-        - couponId: "CP20260101001"
-          name: "新客立减券"
-          status: "unused"
-          driverId: "eval-driver"
+      orders:
+        - orderId: "CP20260101001"
+          name: "生鲜套餐"
+          status: "unshipped"
+          buyerId: "eval-buyer"
           validFrom: "2026-01-01"
           validTo: "2026-12-31"
 
@@ -38,7 +38,7 @@ cases:
     expected_next_action: "answer_user"
 
   - case_id: "promotion-query"
-    user_message: "这个月的冲单奖励活动有什么要求？"
+    user_message: "这个月的满减活动有什么要求？"
     expected_intent: "promotion_consult"
     expected_next_action: "answer_user"
 

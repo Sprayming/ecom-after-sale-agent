@@ -1,7 +1,7 @@
-# 本项目是AI驱动的司机卡券退款助手，
-# 旨在帮助司机在卡券退款、核销查询等场景获得自动化处理。
+# 本项目是AI驱动的买家订单退款助手，
+# 旨在帮助买家在订单退款、签收查询等场景获得自动化处理。
 
-"""薄入口：只负责组装 FastAPI app 并启动司机卡券退款 Agent 后端。"""
+"""薄入口：只负责组装 FastAPI app 并启动买家订单退款 Agent 后端。"""
 
 from __future__ import annotations
 
@@ -49,9 +49,9 @@ threading.Thread(target=warm_up_offline_caches, name="offline-cache-warmup", dae
 
 
 def create_app() -> FastAPI:
-    """组装司机卡券退款 Agent 应用。"""
+    """组装买家订单退款 Agent 应用。"""
 
-    app = FastAPI(title="Driver Coupon Refund Agent v0.1")
+    app = FastAPI(title="Buyer Order Refund Agent v0.1")
     # 方案 A：启动时幂等建表并播种内部员工账号（users 表为空时才写）。
     init_db(settings.DB_PATH)
     seeded = users.ensure_seed_users(settings.DB_PATH)

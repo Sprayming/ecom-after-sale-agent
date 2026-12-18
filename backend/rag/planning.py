@@ -22,7 +22,7 @@ ALLOWED_TOPICS_BY_SCENE: dict[RetrievalScene, list[str]] = {
     "refund": ["refund_request"],
     "usage": ["product_consult"],
     # 活动相关规则分布在两处：当前档位价格（product_consult）和已下线的历史活动
-    # （coupon-old-promotion 标的是 refund_request topic），promotion 场景要同时放行两个主题。
+    # （order-old-promotion 标的是 refund_request topic），promotion 场景要同时放行两个主题。
     "promotion": ["product_consult", "refund_request"],
     "complaint": ["complaint"],
     "unknown": ["refund_request", "product_consult", "complaint"],
@@ -47,14 +47,14 @@ SCENE_STRONG_TERMS: dict[RetrievalScene, list[str]] = {
     "complaint": ["投诉", "举报", "曝光", "12315", "315"],
     "refund": ["退款", "退卡", "能退", "退钱"],
     "promotion": ["活动", "折扣", "优惠", "2025", "双11"],
-    "usage": ["核销", "激活", "日卡", "夜卡", "月卡", "时段", "未到账", "没到账", "怎么买"],
+    "usage": ["签收", "激活", "生鲜套餐", "次日达套餐", "会员卡", "定时达", "未到账", "没到账", "怎么买"],
 }
 
 # 关键词通道词表：全部对齐知识库 md 章节注释里的 keywords 和正文高频业务词。
 # keyword_terms_for_scene 先收检索文本里已命中的词，命中本场景时该组词全补。
 SCENE_KEYWORD_TERMS: dict[RetrievalScene, list[str]] = {
-    "refund": ["退款", "未使用", "已核销", "过期", "退款申请", "不支持退款", "到账时效", "原路退回", "申请退款", "有效期内"],
-    "usage": ["日卡", "夜卡", "月卡", "时段卡", "核销", "激活", "有效期", "未到账", "购买", "钱包"],
+    "refund": ["退款", "待发货", "已签收", "已关闭", "退款申请", "不支持退款", "到账时效", "原路退回", "申请退款", "售后窗口"],
+    "usage": ["生鲜套餐", "次日达套餐", "会员卡", "定时达", "签收", "激活", "有效期", "未到账", "购买", "钱包"],
     "promotion": ["当前", "活动", "折扣", "优惠", "2025", "双11", "历史", "价格", "赠券"],
     "complaint": ["投诉", "举报", "曝光", "12315", "差评", "转人工", "升级", "客服态度"],
 }
@@ -170,12 +170,12 @@ def topic_allowed(chunk: KnowledgeChunk, plan: RetrievalPlan) -> bool:
 
 # ：实时业务问题识别词表。全部是「查进度/查状态」句式，
 
-# 刻意不收「多久到账」这类时效政策词——「退款多久能到账」是稳定知识（coupon-refund-timeline），
+# 刻意不收「多久到账」这类时效政策词——「退款多久能到账」是稳定知识（order-refund-timeline），
 # 必须能走检索和缓存；「退款到账了吗」才是查个人工单进度，知识库答不了。
 REALTIME_BUSINESS_TERMS = [
     "我的订单", "订单到哪", "物流到哪", "快递到哪", "发货了吗",
     "退款进度", "退款到账了吗", "到账了吗", "审核到哪", "处理进度",
-    "我的退款", "券到账了吗", "钱包余额", "库存还有", "有没有库存",
+    "我的退款", "退款到账了吗", "钱包余额", "库存还有", "有没有库存",
 ]
 
 

@@ -14,7 +14,8 @@ from typing import Any
 
 import httpx
 
-from models.llm_client import ChatModelResult, call_chat_model
+from models import llm_client
+from models.llm_client import ChatModelResult
 from prompts.loader import prompt_manager
 
 
@@ -56,7 +57,10 @@ def compose_answer(
 ) -> ChatModelResult:
     """生成最终回答。"""
 
-    return call_chat_model(
+    # 走模块属性调用而不是 from-import 的本地引用：
+    # 测试与灰度替换只需 patch models.llm_client.call_chat_model 一处，
+    # 否则这里会绕过 patch 真打外部模型接口。
+    return llm_client.call_chat_model(
         messages,
         http_client=http_client,
         api_key=api_key,

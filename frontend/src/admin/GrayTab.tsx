@@ -1,4 +1,4 @@
-// 灰度配置（Task 18）：candidate 白名单/百分比调整 + 司机路由探测。
+// 灰度配置（Task 18）：candidate 白名单/百分比调整 + 买家路由探测。
 import { useCallback, useEffect, useState } from "react";
 import type { GrayRoute, ReleaseView } from "../types/api";
 import { formatApiError, getGrayRoute, listReleases, setGrayConfig } from "../lib/adminClient";
@@ -8,7 +8,7 @@ export function GrayTab({ onChanged }: { onChanged?: () => void }) {
   const [candidates, setCandidates] = useState<ReleaseView[]>([]);
   const [whitelistText, setWhitelistText] = useState<Record<string, string>>({});
   const [percent, setPercent] = useState<Record<string, number>>({});
-  const [probeId, setProbeId] = useState("driver-gray-whitelist");
+  const [probeId, setProbeId] = useState("buyer-gray-whitelist");
   const [probeResult, setProbeResult] = useState<GrayRoute | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -98,7 +98,7 @@ export function GrayTab({ onChanged }: { onChanged?: () => void }) {
             <StatusBadge status={r.status} />
           </div>
           <label>
-            白名单（司机 ID，换行/逗号分隔）：
+            白名单（买家 ID，换行/逗号分隔）：
             <textarea
               rows={3}
               value={whitelistText[r.release_id] ?? ""}
@@ -121,13 +121,13 @@ export function GrayTab({ onChanged }: { onChanged?: () => void }) {
         </div>
       ))}
 
-      <h3 className="admin-section-title">司机路由探测</h3>
+      <h3 className="admin-section-title">买家路由探测</h3>
       <div className="admin-toolbar">
         <input
           type="text"
           value={probeId}
           onChange={(e) => setProbeId(e.target.value)}
-          placeholder="输入司机 ID"
+          placeholder="输入买家 ID"
         />
         <button type="button" className="mini-button" disabled={busy || !probeId.trim()} onClick={handleProbe}>
           查询路由

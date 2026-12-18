@@ -42,7 +42,7 @@ def test_tr16_1_gate_disabled_passes_placeholder(db_with_seed, monkeypatch):
 
     monkeypatch.setattr(settings, "GATE_ENABLED", False)
 
-    gate = run_release_gate(["doc-coupon-refund-v2"], db_path=db_with_seed)
+    gate = run_release_gate(["doc-order-refund-v2"], db_path=db_with_seed)
     assert gate.passed is True
     assert gate.mode == "placeholder"
     assert gate.failures == []
@@ -64,12 +64,12 @@ def test_tr16_1_gate_blocks_bad_version(db_with_seed, monkeypatch):
         repo.insert_version(
             conn,
             version_id="ver-bad-internal",
-            doc_id="doc-coupon-refund",
+            doc_id="doc-order-refund",
             version_no=99,
             content_md=bad_content,
             content_hash="hash-bad",
             status="approved",
-            audience="driver",
+            audience="buyer",
             created_by="admin",
         )
 
@@ -83,7 +83,7 @@ def test_tr16_1_gate_blocks_bad_version(db_with_seed, monkeypatch):
 
 
 def test_tr16_1_gate_allows_good_version(db_with_seed, monkeypatch):
-    """GATE_ENABLED=True 时，好版本（标准 coupon 内容）发布放行。"""
+    """GATE_ENABLED=True 时，好版本（标准 order 内容）发布放行。"""
 
     monkeypatch.setattr(settings, "GATE_ENABLED", True)
     monkeypatch.setattr(settings, "BM25_ENABLED", False)
@@ -91,19 +91,19 @@ def test_tr16_1_gate_allows_good_version(db_with_seed, monkeypatch):
 
     good_content = """# 退款规则
 
-## 未核销订单退款
-购买后未使用的卡券可以申请退款，7-30个工作日到账。
+## 未签收订单退款
+购买后未使用的订单可以申请退款，7-30个工作日到账。
 """
     with transaction(db_with_seed) as conn:
         repo.insert_version(
             conn,
             version_id="ver-good",
-            doc_id="doc-coupon-refund",
+            doc_id="doc-order-refund",
             version_no=98,
             content_md=good_content,
             content_hash="hash-good",
             status="approved",
-            audience="driver",
+            audience="buyer",
             created_by="admin",
         )
 
@@ -136,12 +136,12 @@ def test_tr16_2_gate_blocked_audit_survives_rollback(db_with_seed, monkeypatch):
         repo.insert_version(
             conn,
             version_id="ver-bad-audit",
-            doc_id="doc-coupon-refund",
+            doc_id="doc-order-refund",
             version_no=99,
             content_md=bad_content,
             content_hash="hash-bad-audit",
             status="approved",
-            audience="driver",
+            audience="buyer",
             created_by="editor-a",
         )
 

@@ -102,7 +102,7 @@ class MCPClientManager:
                 {
                     "protocolVersion": "2025-06-18",
                     "capabilities": {"roots": {"listChanged": False}, "sampling": {}},
-                    "clientInfo": {"name": "driver-agent", "version": "1.0.0"},
+                    "clientInfo": {"name": "buyer-agent", "version": "1.0.0"},
                 },
             )
             state.server_info = result.get("serverInfo") or {}

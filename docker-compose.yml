@@ -1,21 +1,20 @@
-# 司机卡券 AI 审批助手 —— 一键部署编排
+# 买家订单 AI 审批助手 —— 一键部署编排
 # 三个服务:
-#   driver-mock  Mock 司机域微服务(仅内部网络,不暴露宿主机端口)
+#   buyer-mock  Mock 买家域微服务(仅内部网络,不暴露宿主机端口)
 #   backend      FastAPI 主服务(:8000,含 Trace 调试台 / 管理接口 /admin/*)
 #   frontend     React 审批对话台(nginx 托管构建产物,/api 反代 backend)
 # 前置:cp course.env.example course.env 并填入自己的模型 Key
 
 services:
-  driver-mock:
+  buyer-mock:
     build: .
-    command: ["uvicorn", "driver_service_mock:app", "--host", "0.0.0.0", "--port", "8082"]
+    command: ["uvicorn", "buyer_service_mock:app", "--host", "0.0.0.0", "--port", "8082"]
     environment:
-      # 真实中台库只读挂载；库不存在时相关接口返回「暂无数据」
-      - DRIVER_FACT_DB=/data/ride_platform.db
-      # 可选：直连 MySQL（宿主机先启动 ride-data-platform/docker-compose.mysql.yml）
-      - DRIVER_FACT_DB_URL=${DRIVER_FACT_DB_URL:-}
+      # 自带电商售后事实库：首次启动在挂载卷里建表播种，无需外部依赖
+      - BUYER_FACT_DB=/data/buyer_facts.db
     volumes:
-      - ${RIDE_FACT_DB:-../ride-data-platform/data/ride_platform.db}:/data/ride_platform.db:ro
+      # 事实库持久化；挂载宿主机已有快照时用 BUYER_FACT_DB_HOST 覆盖
+      - ${BUYER_FACT_DB_HOST:-backend_data}:/data
     # 镜像自带的健康检查针对主服务 8000 端口,Mock 跑 8082,这里关闭避免误报 unhealthy
     healthcheck:
       disable: true
@@ -25,8 +24,8 @@ services:
     build: .
     # 默认命令即 uvicorn main:app :8000,entrypoint 会先完成种子库初始化
     environment:
-      # Mock 司机域微服务走 compose 内部网络;接真实后端时改这一个变量即可
-      - DRIVER_SERVICE_BASE_URL=http://driver-mock:8082
+      # Mock 买家域微服务走 compose 内部网络;接真实后端时改这一个变量即可
+      - BUYER_SERVICE_BASE_URL=http://buyer-mock:8082
       - HF_ENDPOINT=https://hf-mirror.com
       # 管理接口共享密钥,demo 沿用默认值;对外部署务必改成强随机值
       - AGENT_ADMIN_TOKEN=${AGENT_ADMIN_TOKEN:-dev-admin-token}
@@ -40,7 +39,7 @@ services:
     ports:
       - "8000:8000"
     depends_on:
-      - driver-mock
+      - buyer-mock
     restart: unless-stopped
 
   frontend:

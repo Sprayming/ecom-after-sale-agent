@@ -103,7 +103,7 @@ export function EvalTab() {
             <tr>
               <th>方案</th>
               <th>样本</th>
-              <th>司机原话</th>
+              <th>买家原话</th>
               <th>期望意图</th>
               <th>实际判定</th>
               <th>标签</th>

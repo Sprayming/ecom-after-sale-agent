@@ -1,6 +1,6 @@
 """Task 9 验证：按 release 构建生产索引与聊天链路灰度路由（TR-9.1 / TR-9.2）。
 
-TR-9.1：candidate/stable 两类司机同问得到不同知识版本，索引 version 各自带 release 前缀；
+TR-9.1：candidate/stable 两类买家同问得到不同知识版本，索引 version 各自带 release 前缀；
 TR-9.2：lifecycle 开关关闭时走旧链路全局单索引，release 路由信息为 None。
 """
 
@@ -55,8 +55,8 @@ def test_tr9_1_release_indexes_differ_by_content(db_with_seed):
     assert not any("GRAY-X2" in t for t in stable_texts)
 
 
-def test_tr9_1_chat_route_differs_by_driver(db_with_seed, monkeypatch):
-    """白名单司机走 candidate，普通司机走 stable，session_state 中 release 信息正确。"""
+def test_tr9_1_chat_route_differs_by_buyer(db_with_seed, monkeypatch):
+    """白名单买家走 candidate，普通买家走 stable，session_state 中 release 信息正确。"""
 
     monkeypatch.setattr(settings, "KNOWLEDGE_LIFECYCLE_ENABLED", True)
     _patch_embeddings(monkeypatch)
@@ -65,11 +65,11 @@ def test_tr9_1_chat_route_differs_by_driver(db_with_seed, monkeypatch):
 
     agent = CustomerServiceAgent()
 
-    # 白名单司机 → candidate（rel-0002）。
+    # 白名单买家 → candidate（rel-0002）。
     req_wl = ChatRequest(
         session_id="s1",
-        runtime_user_id="driver-gray-whitelist",
-        user_message="周末日卡怎么买",
+        runtime_user_id="buyer-gray-whitelist",
+        user_message="周末生鲜套餐怎么买",
     )
     resp_wl = agent.chat(req_wl)
     release_wl = resp_wl.session_state["rag"]["index"]["release"]
@@ -77,11 +77,11 @@ def test_tr9_1_chat_route_differs_by_driver(db_with_seed, monkeypatch):
     assert release_wl["release_id"] == "rel-0002"
     assert resp_wl.session_state["rag"]["index"]["version"].startswith("rel-0002:")
 
-    # 普通司机 → stable（rel-0001）。
+    # 普通买家 → stable（rel-0001）。
     req_normal = ChatRequest(
         session_id="s2",
-        runtime_user_id="driver-normal-001",
-        user_message="周末日卡怎么买",
+        runtime_user_id="buyer-normal-001",
+        user_message="周末生鲜套餐怎么买",
     )
     resp_normal = agent.chat(req_normal)
     release_normal = resp_normal.session_state["rag"]["index"]["release"]
@@ -89,7 +89,7 @@ def test_tr9_1_chat_route_differs_by_driver(db_with_seed, monkeypatch):
     assert release_normal["release_id"] == "rel-0001"
     assert resp_normal.session_state["rag"]["index"]["version"].startswith("rel-0001:")
 
-    # 两类司机索引 version 不同（灰度内容隔离）。
+    # 两类买家索引 version 不同（灰度内容隔离）。
     assert resp_wl.session_state["rag"]["index"]["version"] != resp_normal.session_state["rag"]["index"]["version"]
 
 
@@ -103,11 +103,11 @@ def test_tr9_2_lifecycle_off_uses_global_index(db_with_seed, monkeypatch):
 
     agent = CustomerServiceAgent()
 
-    # 即使是白名单司机，开关关闭时也走全局单索引。
+    # 即使是白名单买家，开关关闭时也走全局单索引。
     req = ChatRequest(
         session_id="s3",
-        runtime_user_id="driver-gray-whitelist",
-        user_message="周末日卡怎么买",
+        runtime_user_id="buyer-gray-whitelist",
+        user_message="周末生鲜套餐怎么买",
     )
     resp = agent.chat(req)
     idx_info = resp.session_state["rag"]["index"]

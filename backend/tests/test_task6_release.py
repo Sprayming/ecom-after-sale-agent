@@ -44,7 +44,7 @@ def test_tr6_1_publish_guard_and_stable_cutover(client_db):
     draft_publish = client.post(
         "/admin/releases",
         headers=headers,
-        json={"version_ids": ["doc-coupon-refund-v2"], "as_candidate": False},
+        json={"version_ids": ["doc-order-refund-v2"], "as_candidate": False},
     )
     assert draft_publish.status_code == 409
 
@@ -54,16 +54,16 @@ def test_tr6_1_publish_guard_and_stable_cutover(client_db):
     ).status_code == 409
 
     # 走完整审核：draft → submitted → approved。
-    assert _review(client, headers, "doc-coupon-refund-v2", "submit").status_code == 200
+    assert _review(client, headers, "doc-order-refund-v2", "submit").status_code == 200
     assert _review(
-        client, headers, "doc-coupon-refund-v2", "approve", comment="审核通过"
+        client, headers, "doc-order-refund-v2", "approve", comment="审核通过"
     ).status_code == 200
 
     # 种子已带 candidate rel-0002：此时再发 candidate 必须 409。
     conflict = client.post(
         "/admin/releases",
         headers=headers,
-        json={"version_ids": ["doc-coupon-refund-v2"], "as_candidate": True},
+        json={"version_ids": ["doc-order-refund-v2"], "as_candidate": True},
     )
     assert conflict.status_code == 409
     assert "灰度" in conflict.json()["detail"]
@@ -73,7 +73,7 @@ def test_tr6_1_publish_guard_and_stable_cutover(client_db):
         "/admin/releases",
         headers=headers,
         json={
-            "version_ids": ["doc-coupon-refund-v2"],
+            "version_ids": ["doc-order-refund-v2"],
             "label": "冷静期全量版",
             "as_candidate": False,
         },
@@ -97,7 +97,7 @@ def test_tr6_1_publish_guard_and_stable_cutover(client_db):
     again = client.post(
         "/admin/releases",
         headers=headers,
-        json={"version_ids": ["doc-coupon-refund-v2"], "as_candidate": False},
+        json={"version_ids": ["doc-order-refund-v2"], "as_candidate": False},
     )
     assert again.status_code == 409
 
@@ -122,12 +122,12 @@ def test_tr6_2_old_snapshot_hashes_immutable(client_db):
         assert len(before_items) == 5
 
     # 审批并发新 stable（同 test_tr6_1 的流程）。
-    _review(client, headers, "doc-coupon-refund-v2", "submit")
-    _review(client, headers, "doc-coupon-refund-v2", "approve", comment="ok")
+    _review(client, headers, "doc-order-refund-v2", "submit")
+    _review(client, headers, "doc-order-refund-v2", "approve", comment="ok")
     assert client.post(
         "/admin/releases",
         headers=headers,
-        json={"version_ids": ["doc-coupon-refund-v2"], "as_candidate": False},
+        json={"version_ids": ["doc-order-refund-v2"], "as_candidate": False},
     ).status_code == 200
 
     with transaction(db_path) as connection:

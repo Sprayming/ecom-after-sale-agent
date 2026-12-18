@@ -32,14 +32,14 @@ def compose_model_answer(observation: Any, user_message: str) -> str:
     return f"工具没有返回可用事实：{observation.summary}"
 
 
-# ── 司机域降级模板 ──
+# ── 买家域降级模板 ──
 # 对应 ErrorCategory 每个分类一个安全口径，不编造业务事实。
-_DRIVER_FALLBACK_TEMPLATES: dict[str, str] = {
-    "timeout": "运力后端查询暂时超时，我现在不能编造退款/卡券状态。你可以稍后重试，或转人工客服继续核验。",
-    "validation_error": "当前请求缺少必要参数或格式不正确，请补充正确的订单号或卡券号后再试。",
-    "not_found": "我没有查到对应退款记录或卡券状态，不能凭空补充业务事实。请核对订单号或卡券号后再发一次。",
-    "forbidden": "当前账号无权查看这笔订单的退款记录，我不能透露其他司机的订单信息。",
-    "business_error": "订单当前状态不满足退款/核销查询条件，我会按业务规则说明原因，必要时转人工继续处理。",
+_BUYER_FALLBACK_TEMPLATES: dict[str, str] = {
+    "timeout": "电商后端查询暂时超时，我现在不能编造退款/订单状态。你可以稍后重试，或转人工客服继续核验。",
+    "validation_error": "当前请求缺少必要参数或格式不正确，请补充正确的订单号或订单号后再试。",
+    "not_found": "我没有查到对应退款记录或订单状态，不能凭空补充业务事实。请核对订单号或订单号后再发一次。",
+    "forbidden": "当前账号无权查看这笔订单的退款记录，我不能透露其他买家的订单信息。",
+    "business_error": "订单当前状态不满足退款/签收查询条件，我会按业务规则说明原因，必要时转人工继续处理。",
     "model_unavailable": "模型服务暂时不可用，但工具链路已完成核验。当前先用模板口径说明查询结果。",
     "system_error": "系统暂时异常，我不会编造结果。你可以稍后重试，或转人工客服继续核验。",
     "high_risk_write_blocked": "发起退款、申请补偿都属于高风险写操作，我不能自动执行，会建议转人工客服处理。",
@@ -48,7 +48,7 @@ _DRIVER_FALLBACK_TEMPLATES: dict[str, str] = {
 
 def fallback_answer(category: str) -> str:
     """按错误分类返回安全兜底话术，不编造业务事实。"""
-    return _DRIVER_FALLBACK_TEMPLATES.get(
+    return _BUYER_FALLBACK_TEMPLATES.get(
         category,
         "系统暂时没有拿到可靠结果，我不会编造业务事实。",
     )

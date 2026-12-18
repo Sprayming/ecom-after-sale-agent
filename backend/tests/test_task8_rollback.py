@@ -1,6 +1,6 @@
 """Task 8 验证：回滚 API、缓存联动与审计留痕（TR-8.1 / TR-8.2）。
 
-TR-8.1：回滚后 candidate 失效、全体司机走 stable、回滚触发索引/缓存清空；
+TR-8.1：回滚后 candidate 失效、全体买家走 stable、回滚触发索引/缓存清空；
 TR-8.2：reason 为空返回 422；审计含回滚事件与原因。
 """
 
@@ -42,14 +42,14 @@ def _review(client, headers, version_id, action, **kwargs):
 
 
 def test_tr8_1_rollback_candidate_and_cache_invalidation(client_db):
-    """回滚 candidate：灰度失效、全体司机走 stable、索引与缓存清空。"""
+    """回滚 candidate：灰度失效、全体买家走 stable、索引与缓存清空。"""
 
     client, db_path = client_db
     headers = {"X-Admin-Token": settings.ADMIN_TOKEN}
 
-    # 回滚前：白名单司机命中 candidate。
+    # 回滚前：白名单买家命中 candidate。
     before = client.get(
-        "/admin/gray/route", headers=headers, params={"driver_id": "driver-gray-whitelist"}
+        "/admin/gray/route", headers=headers, params={"buyer_id": "buyer-gray-whitelist"}
     )
     assert before.json()["channel"] == "candidate"
     assert before.json()["release_id"] == "rel-0002"
@@ -69,9 +69,9 @@ def test_tr8_1_rollback_candidate_and_cache_invalidation(client_db):
     assert body["release_id"] == "rel-0002"
     assert body["status"] == "rolled_back"
 
-    # candidate 失效：白名单司机也走 stable。
+    # candidate 失效：白名单买家也走 stable。
     after = client.get(
-        "/admin/gray/route", headers=headers, params={"driver_id": "driver-gray-whitelist"}
+        "/admin/gray/route", headers=headers, params={"buyer_id": "buyer-gray-whitelist"}
     )
     assert after.json()["channel"] == "stable"
     assert after.json()["release_id"] == "rel-0001"
@@ -89,12 +89,12 @@ def test_tr8_1_rollback_to_historical_snapshot(client_db):
     headers = {"X-Admin-Token": settings.ADMIN_TOKEN}
 
     # 先发布一个新 stable（rel-0003），让 rel-0001 变成 rolled_back。
-    _review(client, headers, "doc-coupon-refund-v2", "submit")
-    _review(client, headers, "doc-coupon-refund-v2", "approve", comment="ok")
+    _review(client, headers, "doc-order-refund-v2", "submit")
+    _review(client, headers, "doc-order-refund-v2", "approve", comment="ok")
     publish = client.post(
         "/admin/releases",
         headers=headers,
-        json={"version_ids": ["doc-coupon-refund-v2"], "as_candidate": False},
+        json={"version_ids": ["doc-order-refund-v2"], "as_candidate": False},
     )
     assert publish.status_code == 200
     with transaction(db_path) as connection:

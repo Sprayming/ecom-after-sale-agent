@@ -27,7 +27,7 @@ def _reset_router_breaker(monkeypatch):
 def _fake_tool(name: str) -> ToolCandidate:
     return ToolCandidate(
         name=name,
-        domain="coupon",
+        domain="order",
         allowed_in_light_path=True,
         risk_level="low",
         reason="test",
@@ -42,19 +42,19 @@ def _fake_tool(name: str) -> ToolCandidate:
 def test_candidate_rejects_tools_without_needs_business_tools():
     with pytest.raises(ValidationError):
         RoutePlanCandidate(
-            intent="driver_coupon", required_tools=["get_coupon_status"], needs_business_tools=False
+            intent="buyer_orders", required_tools=["get_order_status"], needs_business_tools=False
         )
 
 
 def test_candidate_rejects_workflow_with_low_risk():
     with pytest.raises(ValidationError):
-        RoutePlanCandidate(intent="driver_refund", requires_workflow=True, risk_level="low")
+        RoutePlanCandidate(intent="buyer_refund", requires_workflow=True, risk_level="low")
 
 
 def test_candidate_rejects_workflow_without_workflow_first():
     with pytest.raises(ValidationError):
         RoutePlanCandidate(
-            intent="driver_refund",
+            intent="buyer_refund",
             requires_workflow=True,
             risk_level="high",
             fallback_policy="default",
@@ -79,23 +79,23 @@ def test_candidate_rejects_negative_confidence():
 def test_merge_adds_domain_for_intent_with_tools():
     planner = TaskPlanner()
     rule_plan = planner.plan_by_rules("今日单量多少", {})
-    assert rule_plan.intent == "driver_order"
+    assert rule_plan.intent == "buyer_order_stats"
 
     candidate = RoutePlanCandidate(
-        intent="driver_order",
+        intent="buyer_order_stats",
         needs_business_tools=True,
-        required_tools=["get_driver_order_count"],
+        required_tools=["get_buyer_order_count"],
         knowledge_domains=["promotion"],
         risk_level="medium",
         confidence=0.8,
     )
 
     merged = planner._merge_candidate(
-        rule_plan, candidate, [_fake_tool("get_driver_order_count")]
+        rule_plan, candidate, [_fake_tool("get_buyer_order_count")]
     )
 
     assert merged.source == "classifier"
-    assert "get_driver_order_count" in merged.required_tools
+    assert "get_buyer_order_count" in merged.required_tools
     assert merged.knowledge_domains == ["promotion"]
     assert merged.needs_business_tools is True
     # 风险等级仍由基线决定，模型给的 medium 不生效。
@@ -112,11 +112,11 @@ def test_merge_cannot_add_tool_to_intent_without_tools():
     candidate = RoutePlanCandidate(
         intent="general_chat",
         needs_business_tools=True,
-        required_tools=["get_coupon_status"],
+        required_tools=["get_order_status"],
         confidence=0.9,
     )
 
-    merged = planner._merge_candidate(rule_plan, candidate, [_fake_tool("get_coupon_status")])
+    merged = planner._merge_candidate(rule_plan, candidate, [_fake_tool("get_order_status")])
 
     assert merged.required_tools == []
     assert merged.needs_business_tools is False
@@ -144,7 +144,7 @@ def test_merge_never_lowers_risk_or_closes_workflow():
     assert rule_plan.requires_workflow is True
 
     candidate = RoutePlanCandidate(
-        intent="driver_refund", risk_level="low", requires_workflow=False, confidence=0.9
+        intent="buyer_refund", risk_level="low", requires_workflow=False, confidence=0.9
     )
     merged = planner._merge_candidate(rule_plan, candidate, [])
 
@@ -177,7 +177,7 @@ def test_merge_cannot_raise_risk_or_open_workflow():
 def test_merge_falls_back_when_intent_mismatch():
     planner = TaskPlanner()
     rule_plan = planner.plan_by_rules("你好", {})
-    candidate = RoutePlanCandidate(intent="driver_refund", confidence=0.9)
+    candidate = RoutePlanCandidate(intent="buyer_refund", confidence=0.9)
 
     merged = planner._merge_candidate(rule_plan, candidate, [])
 
@@ -286,7 +286,7 @@ def test_widen_topics_adds_domain_topics():
     from rag.planning import pre_retrieval_plan, widen_topics_for_domains
     from rag.query_rewrite import rewrite_retrieval_query
 
-    message = "卡券怎么用"
+    message = "订单怎么用"
     rewrite = rewrite_retrieval_query(message, "product_consult")
     plan = pre_retrieval_plan(message, _IntentStub("product_consult"), rewrite)
     assert plan.allowed_topics == ["product_consult"]
@@ -302,7 +302,7 @@ def test_widen_topics_never_narrows():
     from rag.planning import pre_retrieval_plan, widen_topics_for_domains
     from rag.query_rewrite import rewrite_retrieval_query
 
-    message = "卡券怎么用"
+    message = "订单怎么用"
     rewrite = rewrite_retrieval_query(message, "product_consult")
     plan = pre_retrieval_plan(message, _IntentStub("product_consult"), rewrite)
 
@@ -333,7 +333,7 @@ def test_plan_uses_candidate_only_when_low_confidence(monkeypatch):
     assert low_plan.source == "classifier"
     assert calls == ["你好"]
 
-    # 高置信：退款带券号，规则直接返回，不调模型。
+    # 高置信：退款带订单号，规则直接返回，不调模型。
     high_plan, _ = planner.plan("我要退款 CP-20260101-001")
     assert high_plan.confidence >= 0.85
     assert calls == ["你好"]

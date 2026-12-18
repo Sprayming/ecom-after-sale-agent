@@ -37,7 +37,7 @@ def _config() -> dict:
 
 def test_pause_writes_checkpoint_and_resume_completes(refund_db):
     assessment = after_sale_graph.run_refund_approval(
-        coupon_id="COUPON-1", coupon_status="unused", thread_id=THREAD
+        order_id="ORDER-1", order_status="unshipped", thread_id=THREAD
     )
     assert assessment.needs_human_approval is True
 
@@ -55,7 +55,7 @@ def test_pause_writes_checkpoint_and_resume_completes(refund_db):
 
 
 def test_same_approval_only_processed_once(refund_db):
-    after_sale_graph.run_refund_approval(coupon_id="COUPON-2", coupon_status="unused", thread_id=THREAD)
+    after_sale_graph.run_refund_approval(order_id="ORDER-2", order_status="unshipped", thread_id=THREAD)
 
     first = resume_refund_workflow(thread_id=THREAD, approval_id="APV-2", approved=False)
     second = resume_refund_workflow(thread_id=THREAD, approval_id="APV-2", approved=False)
@@ -115,7 +115,7 @@ def test_resume_without_pending_returns_no_graph(refund_db):
 
 
 def test_pending_survives_restart(refund_db):
-    after_sale_graph.run_refund_approval(coupon_id="COUPON-3", coupon_status="unused", thread_id=THREAD)
+    after_sale_graph.run_refund_approval(order_id="ORDER-3", order_status="unshipped", thread_id=THREAD)
 
     # 模拟进程重启：丢掉连接与编译缓存，重新按同一 DB 建图。
     after_sale_graph.reset_graph_cache()
@@ -128,7 +128,7 @@ def test_pending_survives_restart(refund_db):
 
 
 def test_pending_lookup_reads_database(refund_db):
-    after_sale_graph.run_refund_approval(coupon_id="COUPON-4", coupon_status="unused", thread_id=THREAD)
+    after_sale_graph.run_refund_approval(order_id="ORDER-4", order_status="unshipped", thread_id=THREAD)
     resume_refund_workflow(thread_id=THREAD, approval_id="APV-4", approved=True)
 
     rows = get_pending_approvals(THREAD)
@@ -136,9 +136,9 @@ def test_pending_lookup_reads_database(refund_db):
     assert rows[0]["status"] == "done"
 
 
-def test_blocked_coupon_does_not_pause(refund_db):
+def test_blocked_order_does_not_pause(refund_db):
     assessment = after_sale_graph.run_refund_approval(
-        coupon_id="COUPON-5", coupon_status="redeemed", thread_id="sess-blocked"
+        order_id="ORDER-5", order_status="redeemed", thread_id="sess-blocked"
     )
     assert assessment.eligibility_status == "not_eligible"
     # 策略层恒定 needs_human_approval=True，真正决定是否挂起的是图的路由。
@@ -154,17 +154,17 @@ def _hours_ago(hours: int) -> str:
     return (datetime.now() - timedelta(hours=hours)).replace(microsecond=0).isoformat(sep=" ")
 
 
-def test_verified_coupon_within_48h_pauses(refund_db):
-    """已核销但在 48h 内 → 可申请退款 → 图必须停在审批节点。
+def test_signed_order_within_window_pauses(refund_db):
+    """已签收但仍在 7 天售后窗口内 → 可申请退款 → 图必须停在审批节点。
 
-    verified_at 不透传进图时，这里会落成 not_eligible（政策层拿不到核销时间），
+    signed_at 不透传进图时，这里会落成 not_eligible（政策层拿不到签收时间），
     所以这条同时是「透传」的回归测试。
     """
 
     assessment = after_sale_graph.run_refund_approval(
-        coupon_id="COUPON-48H",
-        coupon_status="verified",
-        verified_at=_hours_ago(1),
+        order_id="ORDER-48H",
+        order_status="signed",
+        signed_at=_hours_ago(1),
         thread_id="sess-48h",
     )
     assert assessment.eligibility_status == "eligible_for_application"
@@ -174,13 +174,13 @@ def test_verified_coupon_within_48h_pauses(refund_db):
     assert snapshot.next == ("pause_for_human_approval",)
 
 
-def test_verified_coupon_beyond_48h_does_not_pause(refund_db):
-    """已核销超 48h → 不可退，且不应占住 checkpoint。"""
+def test_signed_order_beyond_window_does_not_pause(refund_db):
+    """已签收超过 7 天售后窗口 → 不可退，且不应占住 checkpoint。"""
 
     assessment = after_sale_graph.run_refund_approval(
-        coupon_id="COUPON-OLD",
-        coupon_status="verified",
-        verified_at=_hours_ago(72),
+        order_id="ORDER-OLD",
+        order_status="signed",
+        signed_at=_hours_ago(200),
         thread_id="sess-old",
     )
     assert assessment.eligibility_status == "not_eligible"
@@ -190,34 +190,34 @@ def test_verified_coupon_beyond_48h_does_not_pause(refund_db):
     assert snapshot.next == ()
 
 
-def test_verified_coupon_without_timestamp_is_not_eligible(refund_db):
-    """已核销但没拿到核销时间 → 仍按不可退处理（保守，不猜）。"""
+def test_signed_order_without_timestamp_is_not_eligible(refund_db):
+    """已签收但没拿到签收时间 → 仍按不可退处理（保守，不猜）。"""
 
     assessment = after_sale_graph.run_refund_approval(
-        coupon_id="COUPON-NOTIME",
-        coupon_status="verified",
-        verified_at=None,
+        order_id="ORDER-NOTIME",
+        order_status="signed",
+        signed_at=None,
         thread_id="sess-notime",
     )
     assert assessment.eligibility_status == "not_eligible"
 
 
 # ---------------------------------------------------------------------------
-# P1：恢复前业务事实复核（审批等待期间券状态漂移）
+# P1：恢复前业务事实复核（审批等待期间订单状态漂移）
 # ---------------------------------------------------------------------------
 
 
-def _start_pending_refund(thread_id: str, coupon_id: str = "CP-DRIFT", status: str = "unused") -> None:
+def _start_pending_refund(thread_id: str, order_id: str = "CP-DRIFT", status: str = "unshipped") -> None:
     after_sale_graph.run_refund_approval(
-        coupon_id=coupon_id,
-        coupon_status=status,
+        order_id=order_id,
+        order_status=status,
         thread_id=thread_id,
-        runtime_user_id="driver_001",
+        runtime_user_id="buyer_001",
     )
 
 
-def test_recheck_blocks_when_coupon_status_drifted(refund_db, monkeypatch):
-    """发起时未核销，审批期间被核销 → 拒绝恢复，单子仍挂在审批节点。"""
+def test_recheck_blocks_when_order_status_drifted(refund_db, monkeypatch):
+    """发起时未签收，审批期间被签收 → 拒绝恢复，单子仍挂在审批节点。"""
 
     from store import approvals
     from workflows import resume as resume_module
@@ -225,8 +225,8 @@ def test_recheck_blocks_when_coupon_status_drifted(refund_db, monkeypatch):
     _start_pending_refund("sess-drift")
     monkeypatch.setattr(
         resume_module,
-        "driver_coupon_fact_from_service",
-        lambda driver_id: ([{"couponId": "CP-DRIFT", "status": "verified"}], True),
+        "buyer_orders_fact_from_service",
+        lambda buyer_id: ([{"orderId": "CP-DRIFT", "status": "signed"}], True),
     )
 
     result = resume_module.resume_refund_workflow(
@@ -235,9 +235,9 @@ def test_recheck_blocks_when_coupon_status_drifted(refund_db, monkeypatch):
 
     assert result["status"] == "blocked"
     assert result["reason"] == "business_fact_drift"
-    assert result["business_recheck"]["mismatches"]["coupon_status"] == {
-        "frozen": "unused",
-        "current": "verified",
+    assert result["business_recheck"]["mismatches"]["order_status"] == {
+        "frozen": "unshipped",
+        "current": "signed",
     }
     # 没有抢占、没有恢复：图仍停在 pause，可以等人工重新确认后重试。
     assert approvals.get("sess-drift", "APV-DRIFT") is None
@@ -247,23 +247,23 @@ def test_recheck_blocks_when_coupon_status_drifted(refund_db, monkeypatch):
     assert snapshot.next == ("pause_for_human_approval",)
 
 
-def test_recheck_blocks_when_coupon_not_found(refund_db, monkeypatch):
-    """审批期间券已不在该司机名下 → 拒绝恢复。"""
+def test_recheck_blocks_when_order_not_found(refund_db, monkeypatch):
+    """审批期间订单已不在该买家名下 → 拒绝恢复。"""
 
     from workflows import resume as resume_module
 
     _start_pending_refund("sess-gone")
     monkeypatch.setattr(
         resume_module,
-        "driver_coupon_fact_from_service",
-        lambda driver_id: ([{"couponId": "CP-OTHER", "status": "unused"}], True),
+        "buyer_orders_fact_from_service",
+        lambda buyer_id: ([{"orderId": "CP-OTHER", "status": "unshipped"}], True),
     )
 
     result = resume_module.resume_refund_workflow(
         thread_id="sess-gone", approval_id="APV-GONE", approved=True
     )
     assert result["status"] == "blocked"
-    assert result["reason"] == "coupon_not_found"
+    assert result["reason"] == "order_not_found"
 
 
 def test_recheck_passes_when_status_unchanged(refund_db, monkeypatch):
@@ -274,8 +274,8 @@ def test_recheck_passes_when_status_unchanged(refund_db, monkeypatch):
     _start_pending_refund("sess-same")
     monkeypatch.setattr(
         resume_module,
-        "driver_coupon_fact_from_service",
-        lambda driver_id: ([{"couponId": "CP-DRIFT", "status": "unused"}], True),
+        "buyer_orders_fact_from_service",
+        lambda buyer_id: ([{"orderId": "CP-DRIFT", "status": "unshipped"}], True),
     )
 
     result = resume_module.resume_refund_workflow(
@@ -294,8 +294,8 @@ def test_recheck_unavailable_does_not_block_but_is_marked(refund_db, monkeypatch
     _start_pending_refund("sess-down")
     monkeypatch.setattr(
         resume_module,
-        "driver_coupon_fact_from_service",
-        lambda driver_id: (None, True),
+        "buyer_orders_fact_from_service",
+        lambda buyer_id: (None, True),
     )
 
     result = resume_module.resume_refund_workflow(
@@ -306,44 +306,44 @@ def test_recheck_unavailable_does_not_block_but_is_marked(refund_db, monkeypatch
 
 
 # ---------------------------------------------------------------------------
-# P2：审批线程键按「会话 + 卡券」隔离
+# P2：审批线程键按「会话 + 订单」隔离
 # ---------------------------------------------------------------------------
 
 
-def test_build_thread_id_scopes_by_coupon():
+def test_build_thread_id_scopes_by_order():
     assert after_sale_graph.build_thread_id("s1", "CP-1") == "s1:CP-1"
-    # 没有卡券号（只带订单号发起）→ 退回会话级
+    # 没有订单号（只带订单号发起）→ 退回会话级
     assert after_sale_graph.build_thread_id("s1", None) == "s1"
     assert after_sale_graph.build_thread_id("s1", "  ") == "s1"
 
 
-def test_two_coupons_in_same_session_pause_independently(refund_db):
-    """同一会话的第二张券不再复用第一张的结论，各自有独立存档。"""
+def test_two_orders_in_same_session_pause_independently(refund_db):
+    """同一会话的第二笔订单不再复用第一笔的结论，各自有独立存档。"""
 
     first = after_sale_graph.run_refund_approval(
-        coupon_id="CP-A",
-        coupon_status="unused",
+        order_id="CP-A",
+        order_status="unshipped",
         thread_id=after_sale_graph.build_thread_id("s1", "CP-A"),
     )
     second = after_sale_graph.run_refund_approval(
-        coupon_id="CP-B",
-        coupon_status="redeemed",
+        order_id="CP-B",
+        order_status="redeemed",
         thread_id=after_sale_graph.build_thread_id("s1", "CP-B"),
     )
 
     assert first.eligibility_status == "eligible_for_application"
     assert second.eligibility_status == "not_eligible"
-    assert second.coupon_id == "CP-B"
+    assert second.order_id == "CP-B"
 
     graph = after_sale_graph.get_refund_graph()
     assert graph.get_state({"configurable": {"thread_id": "s1:CP-A"}}).next == (
         "pause_for_human_approval",
     )
-    # 不可退的券不占存档
+    # 不可退的订单不占存档
     assert graph.get_state({"configurable": {"thread_id": "s1:CP-B"}}).next == ()
 
 
-def test_resume_route_uses_coupon_scoped_thread(refund_db, monkeypatch):
+def test_resume_route_uses_order_scoped_thread(refund_db, monkeypatch):
     """恢复接口必须用和发起时相同的公式拼线程键。"""
 
     from fastapi import FastAPI
@@ -368,7 +368,7 @@ def test_resume_route_uses_coupon_scoped_thread(refund_db, monkeypatch):
             "session_id": "s1",
             "approval_id": "APV-P2",
             "approved": True,
-            "coupon_id": "CP-A",
+            "order_id": "CP-A",
         },
     )
 
@@ -377,63 +377,68 @@ def test_resume_route_uses_coupon_scoped_thread(refund_db, monkeypatch):
 
 
 # ---------------------------------------------------------------------------
-# 编号提取与卡券匹配：不允许裸数字、不允许拿第一条兜底
+# 编号提取与订单匹配：不允许裸数字、不允许拿第一条兜底
 # ---------------------------------------------------------------------------
 
 
 def test_identifiers_require_prefix():
-    """卡券号里的数字段不能被当成订单号，卡券号本身也不能被截断。"""
+    """订单号 / 售后单号必须带前缀，且两类编号不能互相串。"""
 
-    from agents.customer_service_agent import _COUPON_ID_PATTERN, _ORDER_ID_PATTERN
+    from agents.customer_service_agent import _AFTER_SALE_ID_PATTERN, _ORDER_ID_PATTERN
 
-    text = "CP-20261015-001 这张券要退款"
-    coupon_match = _COUPON_ID_PATTERN.search(text)
-    assert coupon_match is not None
-    assert coupon_match.group(0) == "CP-20261015-001"
-    assert _ORDER_ID_PATTERN.search(text) is None
+    text = "ORD-1004 这笔订单要退款"
+    order_match = _ORDER_ID_PATTERN.search(text)
+    assert order_match is not None
+    assert order_match.group(0) == "ORD-1004"
+    assert _AFTER_SALE_ID_PATTERN.search(text) is None
+
+    sale_text = "售后单 AS-88321 什么时候到账"
+    sale_match = _AFTER_SALE_ID_PATTERN.search(sale_text)
+    assert sale_match is not None
+    assert sale_match.group(0) == "AS-88321"
+    assert _ORDER_ID_PATTERN.search(sale_text) is None
 
     order_text = "订单 O-99283 要退款"
     order_match = _ORDER_ID_PATTERN.search(order_text)
     assert order_match is not None
     assert order_match.group(0) == "O-99283"
-    assert _COUPON_ID_PATTERN.search(order_text) is None
 
 
-def test_find_coupon_never_falls_back_to_first():
+def test_find_order_never_falls_back_to_first():
     """匹配不到就返回 None，不能拿列表第一条顶替。"""
 
-    from agents.customer_service_agent import find_coupon
+    from agents.customer_service_agent import find_order
 
-    coupons = [{"couponId": "CP-A", "status": "unused"}]
-    assert find_coupon(coupons, "CP-B") is None
-    assert find_coupon(coupons, "CP-A")["status"] == "unused"
+    orders = [{"orderId": "ORD-A", "status": "unshipped"}]
+    assert find_order(orders, "ORD-B") is None
+    assert find_order(orders, "ORD-A")["status"] == "unshipped"
     # 后端给 snake_case 时也要能匹配
-    assert find_coupon([{"coupon_id": "cp-a", "status": "expired"}], "CP-A")["status"] == "expired"
+    assert find_order([{"order_id": "ord-a", "status": "closed"}], "ORD-A")["status"] == "closed"
 
 
 def test_order_only_request_is_blocked_not_clarification(refund_db):
-    """只给订单号 → 不再判定为「缺编号」，而是拿不到卡券状态 → blocked。"""
+    """只给订单号 → 不再判定为「缺编号」，而是拿不到订单状态 → blocked。"""
 
     assessment = after_sale_graph.run_refund_approval(
-        coupon_id="",
-        coupon_status=None,
-        order_id="O-99283",
+        order_id="",
+        order_status=None,
+        after_sale_id="O-99283",
         thread_id="sess-order",
     )
     assert assessment.eligibility_status == "blocked"
-    assert assessment.order_id == "O-99283"
+    assert assessment.after_sale_id == "O-99283"
     snapshot = after_sale_graph.get_refund_graph().get_state(
         {"configurable": {"thread_id": "sess-order"}}
     )
     assert snapshot.next == ()
 
 
-def test_unknown_coupon_without_status_is_blocked(refund_db):
-    """给了卡券号但查不到状态 → blocked，且不占 checkpoint。"""
+def test_unknown_order_without_status_is_blocked(refund_db):
+    """给了订单号但查不到状态 → blocked，且不占 checkpoint。"""
 
     assessment = after_sale_graph.run_refund_approval(
-        coupon_id="CP-UNKNOWN",
-        coupon_status=None,
+        order_id="CP-UNKNOWN",
+        order_status=None,
         thread_id="sess-unknown",
     )
     assert assessment.eligibility_status == "blocked"
@@ -453,7 +458,7 @@ def test_has_pending_approval_reflects_checkpoint(refund_db):
     assert after_sale_graph.has_pending_approval(thread_id) is False
 
     after_sale_graph.run_refund_approval(
-        coupon_id="CP-P", coupon_status="unused", thread_id=thread_id
+        order_id="CP-P", order_status="unshipped", thread_id=thread_id
     )
     assert after_sale_graph.has_pending_approval(thread_id) is True
 
@@ -476,7 +481,7 @@ def test_cancel_clears_pending_without_business_effect(refund_db):
 
     thread_id = after_sale_graph.build_thread_id("s1", "CP-C")
     after_sale_graph.run_refund_approval(
-        coupon_id="CP-C", coupon_status="unused", thread_id=thread_id
+        order_id="CP-C", order_status="unshipped", thread_id=thread_id
     )
     assert after_sale_graph.has_pending_approval(thread_id) is True
 
@@ -485,7 +490,7 @@ def test_cancel_clears_pending_without_business_effect(refund_db):
         approval_id="APV-C",
         approved=False,
         cancel=True,
-        comment="券已被核销",
+        comment="订单已被签收",
     )
 
     assert result["status"] == "cancelled"
@@ -496,7 +501,7 @@ def test_cancel_clears_pending_without_business_effect(refund_db):
     row = approvals.get(thread_id, "APV-C")
     assert row["status"] == "done"
     assert row["approved"] == 0
-    assert row["comment"] == "cancelled: 券已被核销"
+    assert row["comment"] == "cancelled: 订单已被签收"
 
 
 def test_cancel_skips_business_recheck(refund_db, monkeypatch):
@@ -506,11 +511,11 @@ def test_cancel_skips_business_recheck(refund_db, monkeypatch):
 
     thread_id = after_sale_graph.build_thread_id("s1", "CP-D")
     after_sale_graph.run_refund_approval(
-        coupon_id="CP-D", coupon_status="unused", thread_id=thread_id
+        order_id="CP-D", order_status="unshipped", thread_id=thread_id
     )
     monkeypatch.setattr(
         resume_module,
-        "_recheck_coupon_state",
+        "_recheck_order_state",
         lambda values: {"passed": False, "reason": "business_fact_drift", "mismatches": {}},
     )
 
@@ -525,7 +530,7 @@ def test_cancel_twice_is_idempotent(refund_db):
 
     thread_id = after_sale_graph.build_thread_id("s1", "CP-E")
     after_sale_graph.run_refund_approval(
-        coupon_id="CP-E", coupon_status="unused", thread_id=thread_id
+        order_id="CP-E", order_status="unshipped", thread_id=thread_id
     )
 
     first = resume_module.resume_refund_workflow(
@@ -562,7 +567,7 @@ def test_resume_route_passes_cancel_flag(refund_db, monkeypatch):
             "session_id": "s1",
             "approval_id": "APV-C",
             # 作废时故意不传 approved，验证默认值兜底。
-            "coupon_id": "CP-C",
+            "order_id": "CP-C",
             "cancel": True,
         },
     )

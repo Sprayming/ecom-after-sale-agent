@@ -7,11 +7,13 @@ import type {
   GateResult,
   GrayConfigRequest,
   GrayRoute,
+  RefundApprovalView,
   ReleaseCreateRequest,
   ReleasePublishResult,
   ReleaseView,
   ReviewActionRequest,
   RollbackRequest,
+  SupportTicketView,
   SyncResult,
   VersionDiff,
 } from "../types/api";
@@ -19,7 +21,7 @@ import type {
 export interface AdminUser {
   username: string;
   display_name: string;
-  role: "viewer" | "editor" | "reviewer" | "publisher";
+  role: "buyer" | "support" | "operator" | "supervisor" | "tester";
 }
 
 export class ApiError extends Error {
@@ -86,7 +88,7 @@ export async function fetchCurrentUser(): Promise<AdminUser | null> {
   }
 }
 
-/** 自助注册：后端固定创建 viewer（只读），提权必须由 publisher 在用户管理里做。 */
+/** 自助注册：后端固定创建买家（仅运行时提问），提权必须由主管/测试在用户管理里做。 */
 export function register(
   username: string,
   password: string,
@@ -98,7 +100,7 @@ export function register(
   });
 }
 
-// —— 用户管理（仅 publisher） ——
+// —— 用户管理（仅主管/测试） ——
 
 export interface AdminAccount {
   user_id: string;
@@ -289,14 +291,50 @@ export function setGrayConfig(
   });
 }
 
-export function getGrayRoute(driverId: string): Promise<GrayRoute> {
-  return adminFetch<GrayRoute>(`/gray/route?driver_id=${encodeURIComponent(driverId)}`);
+export function getGrayRoute(buyerId: string): Promise<GrayRoute> {
+  return adminFetch<GrayRoute>(`/gray/route?buyer_id=${encodeURIComponent(buyerId)}`);
 }
 
 // —— 审计（Task 4 起） ——
 
 export function getAudit(limit = 100): Promise<AuditEventView[]> {
   return adminFetch<AuditEventView[]>(`/audit?limit=${limit}`);
+}
+
+// —— 退款审批待办（运营/主管/测试） ——
+
+export function listApprovals(status = "pending"): Promise<RefundApprovalView[]> {
+  const query = status ? `?status=${encodeURIComponent(status)}` : "";
+  return adminFetch<RefundApprovalView[]>(`/approvals${query}`);
+}
+
+/** 通过/驳回退款审批；驳回必须带理由（后端 422）。 */
+export function decideApproval(
+  approvalId: string,
+  approved: boolean,
+  comment: string,
+): Promise<RefundApprovalView> {
+  return adminFetch<RefundApprovalView>(`/approvals/${approvalId}/decision`, {
+    method: "POST",
+    body: JSON.stringify({ approved, comment }),
+  });
+}
+
+// —— 买家工单（客服/主管/测试） ——
+
+export function listTickets(status?: string): Promise<SupportTicketView[]> {
+  const query = status ? `?status=${encodeURIComponent(status)}` : "";
+  return adminFetch<SupportTicketView[]>(`/tickets${query}`);
+}
+
+export function updateTicket(
+  ticketId: string,
+  patch: { status?: SupportTicketView["status"]; reply?: string },
+): Promise<SupportTicketView> {
+  return adminFetch<SupportTicketView>(`/tickets/${ticketId}`, {
+    method: "PATCH",
+    body: JSON.stringify(patch),
+  });
 }
 
 /** 把 ApiError 的 detail 转成可展示文案（门禁拦截返回 {message, failures}）。 */

@@ -20,6 +20,7 @@ from config import settings
 from rag.fusion import generate_sub_queries, rrf_fuse
 from rag.index_cache import get_knowledge_index as _get_knowledge_index
 from rag.index_cache import reset_index_and_cache as _reset_index_and_cache
+from rag.knowledge_base import query_asks_for_history
 from rag.query_rewrite import normalize_query
 from rag.reranker import rerank_candidates
 from rag.search_engine import BM25Local, SearchEngine
@@ -141,6 +142,8 @@ def retrieve_knowledge(
         return hits
 
     bm25_hits = _bm25_for(rewritten_query)
+    # 用户是否明确在问历史活动：决定合并时要不要给 historical 片段做时效降权。
+    asks_for_history = query_asks_for_history(user_message)
 
     # Task 14：RAG-Fusion——多子查询各跑 hybrid 后 RRF 融合。
     fusion_sub_queries: list[str] = []
@@ -151,7 +154,7 @@ def retrieve_knowledge(
         # 原查询的融合结果也算一个列表一起进 RRF：子查询会把语义重心拆散，
         # 不保留原始召回的话，只在原查询里排第 1 的片段会被「多列表中等排名」的碎片挤掉。
         sub_ranked: list[list[KnowledgeHit]] = [
-            merge_hybrid_hits_rrf(plan, vector_candidates, keyword_hits, bm25_hits)
+            merge_hybrid_hits_rrf(plan, vector_candidates, keyword_hits, bm25_hits, asks_for_history=asks_for_history)
         ]
         for sub_query in fusion_sub_queries:
             sub_vector = retrieve_by_vector(
@@ -166,13 +169,52 @@ def retrieve_knowledge(
             # 关键词通道依赖 plan.keyword_terms（不随子查询变化），复用循环外结果，
             # 否则同一批片段会在每个列表重复出现，被 RRF 累加多倍权重。
             sub_ranked.append(
-                merge_hybrid_hits_rrf(plan, sub_vector, keyword_hits, _bm25_for(sub_query))
+                merge_hybrid_hits_rrf(plan, sub_vector, keyword_hits, _bm25_for(sub_query), asks_for_history=asks_for_history)
             )
         candidates = rrf_fuse(sub_ranked)
     else:
-        candidates = merge_hybrid_hits_rrf(plan, vector_candidates, keyword_hits, bm25_hits)
+        candidates = merge_hybrid_hits_rrf(plan, vector_candidates, keyword_hits, bm25_hits, asks_for_history=asks_for_history)
+
+    # 显式历史意图兜底：RRF 截断会先把只靠关键词通道命中的 historical 片段丢掉，
+    # reranker 的「历史片段加权」根本没机会生效。用户明确问历史时，
+    # 把散落在各路召回里的 historical 片段补进精排候选（AC-6②）。
+    if asks_for_history:
+        seen_ids = {hit.chunk.chunk_id for hit in candidates}
+        for hit in merge_candidates(raw_hits, rewritten_hits, keyword_hits, bm25_hits):
+            if hit.chunk.effective_status != "historical" or hit.chunk.chunk_id in seen_ids:
+                continue
+            candidates.append(hit)
+            seen_ids.add(hit.chunk.chunk_id)
 
     rerank_outcome = rerank_candidates(rewritten_query, candidates)
+
+    # AC-6②：用户明确问历史时，保证 historical 片段进入最终引用。
+    # 候选池里历史片段确实存在，但多路 RRF + 精排会把现行规则顶上去，
+    # 仅靠加权是概率性的；这里是确定性兜底：占据最后一个引用位。
+    final_hits = list(rerank_outcome.hits)
+    if asks_for_history:
+        top_k = settings.FINAL_TOP_K
+        top_ids = {hit.chunk.chunk_id for hit in final_hits[:top_k]}
+        if not any(hit.chunk.effective_status == "historical" for hit in final_hits[:top_k]):
+            historical = next(
+                (
+                    hit
+                    for hit in sorted(
+                        candidates, key=lambda item: item.score, reverse=True
+                    )
+                    if hit.chunk.effective_status == "historical"
+                    and hit.chunk.chunk_id not in top_ids
+                ),
+                None,
+            )
+            if historical is not None and top_k > 0:
+                final_hits = final_hits[: top_k - 1] + [historical] + final_hits[top_k - 1 :]
+    rerank_outcome = RerankOutcome(
+        hits=final_hits,
+        mode=rerank_outcome.mode,
+        model=rerank_outcome.model,
+        error=rerank_outcome.error,
+    )
     return HybridRetrievalResult(
         raw_hits=raw_hits,
         rewritten_hits=rewritten_hits,
@@ -181,6 +223,6 @@ def retrieve_knowledge(
         fusion_sub_queries=fusion_sub_queries,
         vector_candidates=vector_candidates,
         candidates=candidates,
-        reranked_hits=rerank_outcome.hits,
+        reranked_hits=final_hits,
         rerank_outcome=rerank_outcome,
     )

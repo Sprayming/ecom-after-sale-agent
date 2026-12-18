@@ -1,5 +1,5 @@
 # 司机卡券 AI 审批助手 —— 后端一体化镜像（主服务 + Mock 司机域微服务共用）
-# 主服务: uvicorn main:app :8000    Mock 微服务: uvicorn driver_service_mock:app :8082
+# 主服务: uvicorn main:app :8000    Mock 微服务: uvicorn buyer_service_mock:app :8082
 FROM docker.m.daocloud.io/library/python:3.12-slim
 
 WORKDIR /app/backend

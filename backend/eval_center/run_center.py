@@ -90,7 +90,7 @@ def _default_gate(suite: str, metrics: dict) -> list[str]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="司机卡券退款 Agent 评测中台")
+    parser = argparse.ArgumentParser(description="买家订单退款 Agent 评测中台")
     parser.add_argument(
         "--suite",
         default="all",

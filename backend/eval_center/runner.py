@@ -81,7 +81,7 @@ def run_regression(
                 response = agent.chat(
                     ChatRequest(
                         session_id=session_id,
-                        runtime_user_id="eval-driver",
+                        runtime_user_id="eval-buyer",
                         user_message=case.user_message,
                         runtime_context=case.runtime_context,
                     )

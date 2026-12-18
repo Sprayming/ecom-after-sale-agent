@@ -125,7 +125,7 @@ def ingest_ride_python() -> list[str]:
             cases,
             agent.get("metrics") or {},
             {
-                "project": "ride-nl2sql-python",
+                "project": "ecom-nl2sql-python",
                 "agent": agent.get("agent"),
                 "mode": agent.get("mode"),
                 "gate": agent.get("gate"),
@@ -175,7 +175,7 @@ def ingest_ride_java() -> list[str]:
         cases,
         report.get("metrics") or {},
         {
-            "project": "ride-nl2sql-java",
+            "project": "ecom-nl2sql-java",
             "agent": "e2e",
             "model": report.get("model"),
             "source": str(RIDE_JAVA / "eval" / "nl2sql" / "reports" / "latest_e2e.json"),

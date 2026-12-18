@@ -19,6 +19,9 @@ EXPECTED_TABLES = {
     "users",
     "admin_sessions",
     "approval_results",
+    # 五角色 RBAC：退款审批待办 + 买家工单。
+    "refund_approval_requests",
+    "support_tickets",
 }
 
 
@@ -41,18 +44,18 @@ def _seed_minimal_chain(connection: sqlite3.Connection) -> None:
     connection.execute(
         "INSERT INTO knowledge_bases(kb_id, name, domain, allowed_roles, created_at) "
         "VALUES (?, ?, ?, ?, ?)",
-        ("kb-refund", "退款知识库", "refund", '["driver","agent","admin"]', now),
+        ("kb-refund", "退款知识库", "refund", '["buyer","agent","admin"]', now),
     )
     connection.execute(
         "INSERT INTO documents(doc_id, kb_id, source_path, title, created_at, updated_at) "
         "VALUES (?, ?, ?, ?, ?, ?)",
-        ("doc-1", "kb-refund", "coupon-refund.md", "卡券退款规则", now, now),
+        ("doc-1", "kb-refund", "order-refund.md", "订单退款规则", now, now),
     )
     connection.execute(
         "INSERT INTO doc_versions(version_id, doc_id, version_no, content_md, content_hash, "
         "status, audience, change_note, created_by, created_at, status_updated_at) "
         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        ("ver-1", "doc-1", 1, "# x", "hash-aaa", "published", "driver", "", "system", now, now),
+        ("ver-1", "doc-1", 1, "# x", "hash-aaa", "published", "buyer", "", "system", now, now),
     )
     connection.execute(
         "INSERT INTO review_events(version_id, action, actor, comment, created_at) "

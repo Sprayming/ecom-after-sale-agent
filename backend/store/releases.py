@@ -28,6 +28,7 @@ from rag.knowledge_base import build_chunks_from_content
 from store import repository as repo
 from store.db import transaction, utc_now_iso
 from store.gate import run_release_gate
+from store.roles import knowledge_audiences, normalize_kb_roles
 
 
 class ReleaseStateError(ValueError):
@@ -336,10 +337,10 @@ def rollback_release(
 
 # —— Task 7：灰度路由 ——
 
-def gray_bucket(driver_id: str) -> int:
-    """driver_id 的稳定哈希桶（0-99）：同一 ID 永远落同一桶，与会话无关。"""
+def gray_bucket(buyer_id: str) -> int:
+    """buyer_id 的稳定哈希桶（0-99）：同一 ID 永远落同一桶，与会话无关。"""
 
-    digest = hashlib.sha256(driver_id.encode("utf-8")).hexdigest()
+    digest = hashlib.sha256(buyer_id.encode("utf-8")).hexdigest()
     return int(digest[:8], 16) % 100
 
 
@@ -357,8 +358,8 @@ def _active_candidate(connection) -> object | None:
     return rows[0] if rows else None
 
 
-def resolve_gray_route(driver_id: str, db_path: Path | str | None = None) -> GrayRoute:
-    """按司机身份解析本轮请求读哪个 release（FR-5）。
+def resolve_gray_route(buyer_id: str, db_path: Path | str | None = None) -> GrayRoute:
+    """按买家身份解析本轮请求读哪个 release（FR-5）。
 
     优先级：白名单命中 → 哈希落桶 → stable；无 candidate 时 reason=none。
     """
@@ -380,7 +381,7 @@ def resolve_gray_route(driver_id: str, db_path: Path | str | None = None) -> Gra
 
         whitelist = json.loads(candidate["gray_whitelist"] or "[]")
         percent = int(candidate["gray_percent"])
-        if driver_id in whitelist:
+        if buyer_id in whitelist:
             return GrayRoute(
                 release_id=candidate["release_id"],
                 release_no=candidate["release_no"],
@@ -388,7 +389,7 @@ def resolve_gray_route(driver_id: str, db_path: Path | str | None = None) -> Gra
                 reason="whitelist",
                 gray_percent=percent,
             )
-        if percent > 0 and gray_bucket(driver_id) < percent:
+        if percent > 0 and gray_bucket(buyer_id) < percent:
             return GrayRoute(
                 release_id=candidate["release_id"],
                 release_no=candidate["release_no"],
@@ -453,7 +454,8 @@ def update_gray_config(
 def get_allowed_kb_ids(role: str, db_path: Path | str | None = None) -> set[str]:
     """返回指定角色可检索的知识库 kb_id 集合（FR-8）。
 
-    driver 不含 internal_playbook；agent/admin 可检索全部库。
+    buyer 不含 internal_playbook；support/operator/supervisor/tester 可检索全部库。
+    allowed_roles 里的旧角色名（agent/admin）会先展开成新角色名，老库无需手工改数据。
     """
 
     allowed: set[str] = set()
@@ -462,7 +464,7 @@ def get_allowed_kb_ids(role: str, db_path: Path | str | None = None) -> set[str]
             "SELECT kb_id, allowed_roles FROM knowledge_bases"
         ).fetchall()
         for row in rows:
-            roles = json.loads(row["allowed_roles"] or "[]")
+            roles = normalize_kb_roles(json.loads(row["allowed_roles"] or "[]"))
             if role in roles:
                 allowed.add(row["kb_id"])
     return allowed
@@ -471,12 +473,10 @@ def get_allowed_kb_ids(role: str, db_path: Path | str | None = None) -> set[str]
 def get_allowed_audiences(role: str) -> set[str]:
     """返回指定角色可见的 audience 集合（FR-9）。
 
-    driver 只能看 driver audience；agent/admin 可看 driver + internal。
+    买家只能看 buyer audience；客服及以上可看 buyer + internal。
     """
 
-    if role == "driver":
-        return {"driver"}
-    return {"driver", "internal"}
+    return knowledge_audiences(role)
 
 
 # —— Task 9：按 release 快照构建知识 chunk ——
@@ -487,7 +487,7 @@ def load_release_chunks(
     """从数据库读取指定 release 快照的全部版本，解析为知识 chunk。
 
     用于按 release 构建生产索引（Task 9）：每个 release 有独立的 chunk 集合，
-    灰度司机看到 candidate 快照，其余司机看到 stable 快照。
+    灰度买家看到 candidate 快照，其余买家看到 stable 快照。
     """
 
     chunks: list[KnowledgeChunk] = []
@@ -503,7 +503,10 @@ def load_release_chunks(
             (release_id,),
         ).fetchall()
         for row in rows:
-            metadata, _ = parse_front_matter(row["content_md"])
+            # front matter 是文档元信息，不是正文：必须先剥掉再切片，
+            # 否则 release 索引会多出一篇文档级的 "-sN" 噪声 chunk（标题/tags 摘要），
+            # 它靠短文本更容易拿到高相似度，会把真正的业务章节挤出 Top-K。
+            metadata, body = parse_front_matter(row["content_md"])
             # 把 db 层的 audience/kb_id/effective_* 覆盖到 metadata，保证 build_chunks_from_content
             # 透传到 chunk 的字段和发布快照的版本行一致（release 是内容真相源）。
             # 注意：md frontmatter 的 kb 字段是 domain（如 refund），而 knowledge_bases.kb_id
@@ -520,7 +523,7 @@ def load_release_chunks(
                 build_chunks_from_content(
                     source_path=row["source_path"],
                     title=row["title"],
-                    content_md=row["content_md"],
+                    content_md=body or row["content_md"],
                     metadata=metadata,
                 )
             )

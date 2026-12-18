@@ -1,7 +1,7 @@
-"""司机域：LLM 澄清规划客户端。
+"""买家域：LLM 澄清规划客户端。
 
 模型只产出 ClarificationPlan 草案，不直接调工具、不读数据库、
-不能替用户从候选活动里选一个；后端仍按 ToolSpec 和当前司机身份硬校验。
+不能替用户从候选活动里选一个；后端仍按 ToolSpec 和当前买家身份硬校验。
 """
 
 from __future__ import annotations
@@ -54,14 +54,14 @@ def tool_specs_for_prompt() -> list[dict[str, Any]]:
 def build_clarification_planner_messages(user_message: str) -> list[dict[str, str]]:
     """构造澄清规划 Prompt。
 
-    模型负责理解司机话术、选候选工具、抽已知参数、指出缺失必填参数；
+    模型负责理解买家话术、选候选工具、抽已知参数、指出缺失必填参数；
     真正的参数校验和工具执行全在后端。system prompt 由 Prompt Registry 统一管理。
     """
     fragments = prompt_manager.select_fragments({"phase": "clarification"})
     user_prompt = (
         "可用工具：\n"
         f"{json.dumps(tool_specs_for_prompt(), ensure_ascii=False)}\n\n"
-        f"司机消息：{user_message}"
+        f"买家消息：{user_message}"
     )
     return [
         {"role": "system", "content": prompt_manager.render_system_prompt(fragments)},
@@ -70,7 +70,7 @@ def build_clarification_planner_messages(user_message: str) -> list[dict[str, st
 
 
 class ClarificationPlannerModelClient:
-    """真实调用 LLM，生成司机域的 ClarificationPlan。"""
+    """真实调用 LLM，生成买家域的 ClarificationPlan。"""
 
     def __init__(
         self,

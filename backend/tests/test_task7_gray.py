@@ -28,10 +28,10 @@ def client_db(tmp_path, monkeypatch):
 
 
 def _find_bucket_ids(db_path, target: str) -> str:
-    """在探测 ID 空间里找一个桶内(<20)/桶外(>=20)的 driver_id。"""
+    """在探测 ID 空间里找一个桶内(<20)/桶外(>=20)的 buyer_id。"""
 
     for i in range(500):
-        candidate = f"driver-probe-{i:03d}"
+        candidate = f"buyer-probe-{i:03d}"
         bucket = releases.gray_bucket(candidate)
         if target == "in" and bucket < 20:
             return candidate
@@ -48,19 +48,19 @@ def test_tr7_1_whitelist_bucket_and_stable_routing(client_db):
     out_id = _find_bucket_ids(db_path, "out")
 
     # 白名单：直接命中 candidate。
-    resp_wl = client.get("/admin/gray/route", headers=headers, params={"driver_id": "driver-gray-whitelist"})
+    resp_wl = client.get("/admin/gray/route", headers=headers, params={"buyer_id": "buyer-gray-whitelist"})
     assert resp_wl.json()["channel"] == "candidate"
     assert resp_wl.json()["reason"] == "whitelist"
     assert resp_wl.json()["release_id"] == "rel-0002"
 
     # 哈希桶内：candidate/percent。
-    resp_in = client.get("/admin/gray/route", headers=headers, params={"driver_id": in_id})
+    resp_in = client.get("/admin/gray/route", headers=headers, params={"buyer_id": in_id})
     assert resp_in.json()["channel"] == "candidate"
     assert resp_in.json()["reason"] == "percent"
     assert resp_in.json()["gray_percent"] == 20
 
     # 桶外：stable。
-    resp_out = client.get("/admin/gray/route", headers=headers, params={"driver_id": out_id})
+    resp_out = client.get("/admin/gray/route", headers=headers, params={"buyer_id": out_id})
     assert resp_out.json()["channel"] == "stable"
     assert resp_out.json()["reason"] == "stable"
     assert resp_out.json()["release_id"] == "rel-0001"
@@ -76,7 +76,7 @@ def test_tr7_2_config_change_takes_effect_and_audited(client_db):
     in_id = _find_bucket_ids(db_path, "in")
     out_id = _find_bucket_ids(db_path, "out")
 
-    # 灰度百分比调到 0：桶内司机立刻回到 stable。
+    # 灰度百分比调到 0：桶内买家立刻回到 stable。
     resp = client.post(
         "/admin/releases/rel-0002/gray-config",
         headers=headers,
@@ -85,11 +85,11 @@ def test_tr7_2_config_change_takes_effect_and_audited(client_db):
     assert resp.status_code == 200
     assert releases.resolve_gray_route(in_id, db_path).channel == "stable"
 
-    # 把桶外司机加进白名单：立即命中 candidate。
+    # 把桶外买家加进白名单：立即命中 candidate。
     resp2 = client.post(
         "/admin/releases/rel-0002/gray-config",
         headers=headers,
-        json={"gray_whitelist": ["driver-gray-whitelist", out_id], "gray_percent": 20},
+        json={"gray_whitelist": ["buyer-gray-whitelist", out_id], "gray_percent": 20},
     )
     assert resp2.status_code == 200
     route_out = releases.resolve_gray_route(out_id, db_path)

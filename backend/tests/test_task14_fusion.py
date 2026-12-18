@@ -117,8 +117,8 @@ def test_tr14_1_sub_queries_generated_on(db_with_seed, monkeypatch):
     agent = CustomerServiceAgent()
     req = ChatRequest(
         session_id="s1",
-        runtime_user_id="driver-001",
-        runtime_role="driver",
+        runtime_user_id="buyer-001",
+        runtime_role="buyer",
         user_message="怎么退款",
     )
     resp = agent.chat(req)
@@ -140,8 +140,8 @@ def test_tr14_1_fusion_off_behavior_same_as_l16(db_with_seed, monkeypatch):
     agent = CustomerServiceAgent()
     req = ChatRequest(
         session_id="s2",
-        runtime_user_id="driver-001",
-        runtime_role="driver",
+        runtime_user_id="buyer-001",
+        runtime_role="buyer",
         user_message="怎么退款",
     )
     resp = agent.chat(req)
@@ -158,7 +158,14 @@ def test_tr14_1_llm_failure_falls_back_to_single_query(db_with_seed, monkeypatch
     _patch_embeddings(monkeypatch)
 
     def failing_caller(messages, **kw):
-        raise RuntimeError("LLM 服务不可用")
+        # 只让「融合子查询」这一路失败；最终回答组装仍返回固定话术，
+        # 否则失败会被误判成整条回答链路不可用（本用例只验证子查询回退）。
+        system_prompt = messages[0].get("content", "") if messages else ""
+        if "查询改写" in system_prompt:
+            raise RuntimeError("LLM 服务不可用")
+        from models.llm_client import ChatModelResult
+
+        return ChatModelResult(answer="【mock】依据命中的订单规则给出的回答")
 
     monkeypatch.setattr("models.llm_client.call_chat_model", failing_caller)
 
@@ -167,8 +174,8 @@ def test_tr14_1_llm_failure_falls_back_to_single_query(db_with_seed, monkeypatch
     agent = CustomerServiceAgent()
     req = ChatRequest(
         session_id="s3",
-        runtime_user_id="driver-001",
-        runtime_role="driver",
+        runtime_user_id="buyer-001",
+        runtime_role="buyer",
         user_message="怎么退款",
     )
     # 不抛异常。
@@ -197,8 +204,8 @@ def test_tr14_1_invalid_json_falls_back(db_with_seed, monkeypatch):
     agent = CustomerServiceAgent()
     req = ChatRequest(
         session_id="s4",
-        runtime_user_id="driver-001",
-        runtime_role="driver",
+        runtime_user_id="buyer-001",
+        runtime_role="buyer",
         user_message="怎么退款",
     )
     resp = agent.chat(req)

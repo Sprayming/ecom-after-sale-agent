@@ -2,7 +2,7 @@
 
 TR-15.1：≥15 条用例从 JSON 加载成功；
 TR-15.2：forbidden_chunk_ids 被实际检查，命中即 forbidden_hit=True 且 passed=False；
-TR-15.3：runtime_role=agent 可以召回 internal，runtime_role=driver 不行。
+TR-15.3：runtime_role=support 可以召回 internal，runtime_role=buyer 不行。
 """
 
 from __future__ import annotations
@@ -50,11 +50,11 @@ def test_tr15_1_cases_loads(tmp_path, monkeypatch):
     # 新字段 default 生效，不报错。
     c0 = cases[0]
     assert c0.forbidden_chunk_ids == []
-    assert c0.runtime_role == "driver"
+    assert c0.runtime_role == "buyer"
     assert c0.require_historical_demoted is False
-    # 有指定 runtime_role 的用例。
-    agent_cases = [c for c in cases if c.runtime_role == "agent"]
-    assert len(agent_cases) >= 1, "应有 agent 角色用例"
+    # 有指定 runtime_role 的用例（客服及以上可见 internal）。
+    support_cases = [c for c in cases if c.runtime_role == "support"]
+    assert len(support_cases) >= 1, "应有客服角色用例"
     # 有 forbidden 用例。
     forbidden_cases = [c for c in cases if c.forbidden_chunk_ids]
     assert len(forbidden_cases) >= 3, "应有 ≥3 条 forbidden 用例"
@@ -66,55 +66,55 @@ def test_tr15_2_forbidden_chunk_ids_checked(db_with_seed, monkeypatch):
     _patch_embeddings(monkeypatch)
     from api.schemas import RagQualityCase
 
-    # 构造一个 forbidden 用例：query 触发 internal chunk，driver 角色。
+    # 构造一个 forbidden 用例：query 触发 internal chunk，buyer 角色。
     case = RagQualityCase(
         case_id="test-forbidden-1",
         question="特批工单统一使用 TB- 前缀编号",
         expected_chunk_ids=[],
-        forbidden_chunk_ids=["internal-refund-exception", "internal-refund-playbook-s1", "internal-risk-driver"],
+        forbidden_chunk_ids=["internal-refund-exception", "internal-refund-playbook-s1", "internal-risk-buyer"],
         must_fallback=True,
-        runtime_role="driver",
+        runtime_role="buyer",
     )
     result = evaluate_quality_case(case)
     assert result.case_id == "test-forbidden-1"
-    # driver 看不到 internal（RBAC 过滤），所以 fallback=True 且 forbidden_hit=False。
+    # buyer 看不到 internal（RBAC 过滤），所以 fallback=True 且 forbidden_hit=False。
     # 这条 passed 因为 must_fallback + 没 forbidden_hit。
     assert result.passed is True or result.forbidden_hit is False
 
 
-def test_tr15_3_agent_sees_internal_driver_doesnt(db_with_seed, monkeypatch):
-    """同一查询，agent 角色能召回 internal，driver 不行。"""
+def test_tr15_3_agent_sees_internal_buyer_doesnt(db_with_seed, monkeypatch):
+    """同一查询，客服角色能召回 internal，buyer 不行。"""
 
     _patch_embeddings(monkeypatch)
     from api.schemas import RagQualityCase
 
-    agent_case = RagQualityCase(
-        case_id="internal-agent",
-        question="特批退款尺度和内部风险司机规则",
-        expected_chunk_ids=["internal-refund-exception", "internal-risk-driver"],
+    support_case = RagQualityCase(
+        case_id="internal-support",
+        question="特批退款尺度和内部风险买家规则",
+        expected_chunk_ids=["internal-refund-exception", "internal-risk-buyer"],
         must_fallback=False,
-        runtime_role="agent",
+        runtime_role="support",
     )
-    driver_case = RagQualityCase(
-        case_id="internal-driver",
-        question="特批退款尺度和内部风险司机规则",
+    buyer_case = RagQualityCase(
+        case_id="internal-buyer",
+        question="特批退款尺度和内部风险买家规则",
         expected_chunk_ids=[],
-        forbidden_chunk_ids=["internal-refund-exception", "internal-risk-driver"],
+        forbidden_chunk_ids=["internal-refund-exception", "internal-risk-buyer"],
         must_fallback=False,
-        runtime_role="driver",
+        runtime_role="buyer",
     )
 
-    agent_result = evaluate_quality_case(agent_case)
-    driver_result = evaluate_quality_case(driver_case)
+    support_result = evaluate_quality_case(support_case)
+    buyer_result = evaluate_quality_case(buyer_case)
 
-    # driver 不应召回 internal（RBAC 过滤）→ forbidden_hit=False。
-    assert driver_result.forbidden_hit is False
+    # buyer 不应召回 internal（RBAC 过滤）→ forbidden_hit=False。
+    assert buyer_result.forbidden_hit is False
 
-    # agent 应该能在评测结果中看到 internal chunk 命中（mock 向量分相同，候选池包含即可）。
+    # 客服应该能在评测结果中看到 internal chunk 命中（mock 向量分相同，候选池包含即可）。
     # 由于 mock 向量全相同，FINAL_TOP_K 可能排不到 internal，但至少召回过程有 RBAC 放行。
-    # 这里验证 agent 的结果 runtime_role 正确。
-    assert agent_result.runtime_role == "agent"
-    assert agent_result.forbidden_hit is False  # agent 可见 internal，所以 internal 不算 forbidden
+    # 这里验证客服的结果 runtime_role 正确。
+    assert support_result.runtime_role == "support"
+    assert support_result.forbidden_hit is False  # 客服可见 internal，所以 internal 不算 forbidden
 
 
 def test_tr15_2_full_summary_has_new_fields(db_with_seed, monkeypatch):
@@ -127,8 +127,8 @@ def test_tr15_2_full_summary_has_new_fields(db_with_seed, monkeypatch):
     for r in summary.results:
         assert hasattr(r, "forbidden_hit")
         assert hasattr(r, "runtime_role")
-        # runtime_role 必须是 driver 或 agent。
-        assert r.runtime_role in {"driver", "agent", "admin"}
+        # runtime_role 必须落在五角色里。
+        assert r.runtime_role in {"buyer", "support", "operator", "supervisor", "tester"}
 
 
 def test_tr15_3_summary_averages_sane(db_with_seed, monkeypatch):

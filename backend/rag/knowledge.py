@@ -44,8 +44,8 @@ def low_confidence_result() -> KnowledgePathResult:
 
     return KnowledgePathResult(
         answer=(
-            "我现在没有找到足够可靠的卡券规则依据，不能直接给出结论。"
-            "请你补充卡券类型、购买时间或订单状态；如果涉及退款争议，我可以帮你转人工继续核验。"
+            "我现在没有找到足够可靠的订单规则依据，不能直接给出结论。"
+            "请你补充订单类型、购买时间或订单状态；如果涉及退款争议，我可以帮你转人工继续核验。"
         ),
         answer_path="clarify_or_handoff",
         citations=[],
@@ -57,7 +57,7 @@ def general_chat_result() -> KnowledgePathResult:
 
     return KnowledgePathResult(
         answer=(
-            "你好，我是网约车司机端卡券客服 Agent。你可以直接描述卡券购买、使用、退款或投诉问题；"
+            "你好，我是电商买家端订单客服 Agent。你可以直接描述订单购买、使用、退款或投诉问题；"
             "涉及具体规则时，我会优先依据当前知识库回答，找不到可靠依据时不会编造。"
         ),
         answer_path="general_chat_without_citations",

@@ -547,6 +547,12 @@ body {
   color: #4b5563;
 }
 
+/* 登录后头部右上角展示当前账号（AdminPortal 使用）。 */
+.app-header .account-box {
+  justify-content: flex-end;
+  margin-top: 10px;
+}
+
 /* 管理台登录卡片（方案 A）：与整体浅色卡片风格一致。 */
 .admin-login {
   max-width: 420px;
@@ -559,6 +565,42 @@ body {
   display: flex;
   flex-direction: column;
   gap: 14px;
+}
+
+/* 登录页演示账号：点一下就把账号密码填好，省得手输。 */
+.demo-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.demo-chip {
+  border: 1px solid #d7e3f7;
+  background: #eef5ff;
+  color: #1a73e8;
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.demo-chip:hover {
+  background: #dfebff;
+}
+
+.demo-box {
+  border-top: 1px dashed #e5e7eb;
+  padding-top: 10px;
+  font-size: 12px;
+  line-height: 1.7;
+  color: #6b7280;
+  display: flex;
+  flex-direction: column;
+}
+
+.demo-box b {
+  color: #4b5563;
+  margin-bottom: 2px;
 }
 
 .admin-login h2 {
@@ -619,7 +661,7 @@ body {
   padding: 16px;
 }
 
-/* —— 用户管理（仅 publisher） —— */
+/* —— 角色与账号（仅主管/测试） —— */
 .users-toolbar {
   display: flex;
   align-items: center;
@@ -961,7 +1003,7 @@ body {
 .status-candidate { background: #e8f0fe; color: #1a73e8; }
 .status-rolled_back { background: #fce8e6; color: #c5221f; }
 .status-internal { background: #f3e8fd; color: #7627bb; }
-.status-driver { background: #e6f4ea; color: #137333; }
+.status-buyer { background: #e6f4ea; color: #137333; }
 
 .channel-badge.candidate { color: #1a73e8; font-weight: 600; }
 .channel-badge.stable { color: #137333; font-weight: 600; }
@@ -1178,20 +1220,6 @@ body {
 
 .fusion-list li {
   margin: 2px 0;
-}
-
-/* ===== 司机端（?mode=driver 或手机宽度默认）：只保留对话与输入 ===== */
-.app-shell.driver-mode {
-  max-width: 900px;
-}
-
-.driver-mode .top-grid,
-.driver-mode .bottom-grid {
-  grid-template-columns: 1fr;
-}
-
-.driver-mode .app-header p:not(.eyebrow) {
-  color: #4b5563;
 }
 
 /* ===== H5 / 手机适配：公众号菜单打开网页的形态 ===== */

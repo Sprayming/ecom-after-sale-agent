@@ -66,7 +66,7 @@ def test_hybrid_escalates_keyword_collision(hybrid, monkeypatch):
     )
 
     result, escalated = intent_semantic.classify_intent_with_provider(
-        "这张券我不想要了，能退吗？"
+        "这笔订单我不想要了，能退吗？"
     )
 
     assert result.intent == "refund_request"

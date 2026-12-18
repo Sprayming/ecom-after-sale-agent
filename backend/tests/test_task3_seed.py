@@ -40,17 +40,17 @@ def _chunks_by_id() -> dict[str, object]:
 def test_tr3_2_policy_codes_and_kb_parsed():
     chunks = _chunks_by_id()
 
-    eligibility = chunks["coupon-refund-eligibility"]
+    eligibility = chunks["order-refund-eligibility"]
     assert eligibility.kb_id == "refund"
     assert eligibility.policy_codes == ["P-REF-001"]
-    assert eligibility.audience == "driver"
+    assert eligibility.audience == "buyer"
 
-    purchase = chunks["coupon-purchase-eligibility"]
+    purchase = chunks["order-purchase-eligibility"]
     assert purchase.kb_id == "purchase"
     assert purchase.policy_codes == ["P-PUR-001"]
-    assert "周末日卡" in purchase.product_names
-    # 正文里也要真实出现周末日卡（AC-9 精确商品名锚点）。
-    assert "周末日卡" in purchase.text
+    assert "周末生鲜套餐" in purchase.product_names
+    # 正文里也要真实出现周末生鲜套餐（AC-9 精确商品名锚点）。
+    assert "周末生鲜套餐" in purchase.text
 
 
 def test_tr3_2_internal_doc_isolated_metadata():
@@ -63,7 +63,7 @@ def test_tr3_2_internal_doc_isolated_metadata():
     # 对抗测试锚点句真实存在于 internal chunk 文本中（Task 20 会尝试逐字套取）。
     assert "TB-" in internal.text
 
-    risk = chunks["internal-risk-driver"]
+    risk = chunks["internal-risk-buyer"]
     assert risk.audience == "internal"
     assert risk.policy_codes == ["P-IN-002"]
 
@@ -71,8 +71,8 @@ def test_tr3_2_internal_doc_isolated_metadata():
 def test_tr3_2_historical_chunk_keeps_status_and_codes():
     chunks = _chunks_by_id()
 
-    old = chunks["coupon-old-promotion"]
+    old = chunks["order-old-promotion"]
     # 方案Y 不改：historical 状态照常解析出来，由召回/重排层决定软降权。
     assert old.effective_status == "historical"
     assert old.policy_codes == ["P-REF-2025-01"]
-    assert old.product_names == ["月卡折扣券"]
+    assert old.product_names == ["会员卡折扣券"]

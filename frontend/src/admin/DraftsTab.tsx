@@ -16,7 +16,7 @@ import { ErrorBanner, NoticeBanner, StatusBadge } from "./ui";
 
 const KB_OPTIONS = [
   { value: "refund", label: "退款规则" },
-  { value: "usage", label: "卡券使用" },
+  { value: "usage", label: "订单使用" },
   { value: "complaint", label: "投诉处理" },
   { value: "purchase", label: "购买与商品" },
   { value: "internal_playbook", label: "内部作业手册" },
@@ -35,7 +35,7 @@ export function DraftsTab() {
   const [docId, setDocId] = useState("");
   const [title, setTitle] = useState("");
   const [kbCode, setKbCode] = useState("refund");
-  const [audience, setAudience] = useState("driver");
+  const [audience, setAudience] = useState("buyer");
   const [changeNote, setChangeNote] = useState("");
   const [content, setContent] = useState("");
   const [file, setFile] = useState<File | null>(null);
@@ -125,7 +125,7 @@ export function DraftsTab() {
     setError(null);
     setNotice(null);
     try {
-      await reviewVersion(versionId, { action: "submit", actor: "admin" });
+      await reviewVersion(versionId, { action: "submit" });
       setNotice(`${versionId} 已提交审核（draft → submitted）`);
       setDiff(null);
       await reload();
@@ -200,7 +200,7 @@ export function DraftsTab() {
           <label>
             可见域
             <select value={audience} onChange={(e) => setAudience(e.target.value)}>
-              <option value="driver">司机端</option>
+              <option value="buyer">买家端</option>
               <option value="internal">内部</option>
             </select>
           </label>
@@ -212,7 +212,7 @@ export function DraftsTab() {
             <textarea
               value={content}
               onChange={(e) => setContent(e.target.value)}
-              placeholder={"# 退款时效\n\n- 未核销卡券可在购买后 7 天内申请退款\n- 已核销卡券需人工审核"}
+              placeholder={"# 退款时效\n\n- 未签收订单可在购买后 7 天内申请退款\n- 已签收订单需人工审核"}
             rows={8}
             />
           </label>

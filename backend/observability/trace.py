@@ -60,12 +60,12 @@ class TraceEventNormalizer:
     """事件标准化器——把不同来源的事件统一成 TraceEvent。
 
     核心能力：
-    1. 递归脱敏：driverId / bankAccount / phone 等敏感字段替换成 ***
+    1. 递归脱敏：buyerId / bankAccount / phone 等敏感字段替换成 ***
     2. 分类：根据 event_type 决定保留哪些字段
     3. 截断：超长字符串截断到 500 字符
     """
 
-    SENSITIVE_KEYS = {"driverid", "bankaccount", "phone", "mobile", "idcard", "password", "token"}
+    SENSITIVE_KEYS = {"buyerid", "bankaccount", "phone", "mobile", "idcard", "password", "token"}
 
     def normalize(self, event_type: str, data: dict[str, Any], session_id: str = "") -> TraceEvent:
         """标准化事件。"""

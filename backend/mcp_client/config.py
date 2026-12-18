@@ -8,7 +8,7 @@ Agent 靠配置文件显式声明要连哪些 MCP Server（不是自动扫描）
 
 配置优先级：
   1. 显式传入的 path
-  2. 环境变量 DRIVER_MCP_CONFIG
+  2. 环境变量 BUYER_MCP_CONFIG
   3. backend/mcp_servers.json
   4. 文件不存在时回退到「只有一个 local Server」的内置默认配置
 """
@@ -26,7 +26,7 @@ from config.settings import BACKEND_DIR
 
 
 DEFAULT_MCP_CONFIG_PATH = BACKEND_DIR / "mcp_servers.json"
-MCP_CONFIG_ENV_VAR = "DRIVER_MCP_CONFIG"
+MCP_CONFIG_ENV_VAR = "BUYER_MCP_CONFIG"
 
 
 class MCPServerConfig(BaseModel):
@@ -104,7 +104,7 @@ def load_mcp_config(path: str | Path | None = None) -> list[MCPServerConfig]:
 def _default_local_server() -> MCPServerConfig:
     """内置默认：把进程内 TOOL_SPECS 当作一个 MCP Server 暴露。"""
     return MCPServerConfig(
-        name="driver-local",
+        name="buyer-local",
         type="local",
         module="tools.contracts",
     )

@@ -1,4 +1,4 @@
-"""司机卡券退款 Agent 评测中台。
+"""买家订单退款 Agent 评测中台。
 
 三个 suite：
 - regression：cases.yml 端到端回归（意图 + 下一步动作）

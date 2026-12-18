@@ -3,9 +3,9 @@ export interface ChatRequest {
   runtime_user_id: string;
   // Task 11：RBAC 角色只信顶层字段，消息体自称无效。
   runtime_role?: RuntimeRole;
-  runtime_driver_name?: string;
-  runtime_driver_phone?: string;
-  runtime_driver_level?: string;
+  runtime_buyer_name?: string;
+  runtime_buyer_phone?: string;
+  runtime_buyer_level?: string;
   runtime_risk_level?: string;
   user_message: string;
   reasoning_view?: string;
@@ -46,7 +46,7 @@ export interface SessionState {
   runtime_context: {
     user_id: string;
     nickname?: string;
-    driver_level?: string;
+    buyer_level?: string;
     risk_level?: string;
     page_context?: Record<string, unknown>;
   };
@@ -184,7 +184,7 @@ export interface DemoUser {
   profile: {
     userId: string;
     nickname: string;
-    driverLevel?: string;
+    buyerLevel?: string;
     riskLevel?: string;
   };
 }
@@ -194,9 +194,46 @@ export interface DemoUser {
 // 旧字段全部保留，仅追加，不做删除性修改（TR-17.1）。
 // ===========================================================================
 
-export type RuntimeRole = "driver" | "agent" | "admin";
+// 五角色口径（与后端 store/roles.py 一致）：
+// buyer 买家（仅运行时提问）/ support 客服（知识库问答 + 工单）/
+// operator 运营（退款审批）/ supervisor 主管（全权限）/ tester 测试（全权限）。
+export type RuntimeRole = "buyer" | "support" | "operator" | "supervisor" | "tester";
 export type DocStatus = "draft" | "submitted" | "approved" | "published" | "archived";
 export type ReleaseStatus = "candidate" | "stable" | "rolled_back";
+
+/** 退款审批待办（后端 RefundApprovalView）：运营/主管/测试在后台处理。 */
+export interface RefundApprovalView {
+  approval_id: string;
+  thread_id: string;
+  session_id: string;
+  order_id: string;
+  after_sale_id?: string;
+  order_status: string;
+  buyer_id: string;
+  buyer_name: string;
+  eligibility_status: string;
+  reasons: string[];
+  status: "pending" | "approved" | "rejected" | "cancelled";
+  approver: string;
+  comment: string;
+  created_at: string;
+  decided_at: string | null;
+}
+
+/** 买家工单（后端 SupportTicketView）：客服在后台接单处理。 */
+export interface SupportTicketView {
+  ticket_id: string;
+  session_id: string;
+  buyer_id: string;
+  buyer_name: string;
+  category: string;
+  content: string;
+  status: "open" | "processing" | "resolved";
+  assignee: string;
+  reply: string;
+  created_at: string;
+  updated_at: string;
+}
 
 /** 灰度路由解析结果（后端 GrayRoute，Task 7）。 */
 export interface GrayRoute {
@@ -217,7 +254,7 @@ export interface DocVersionView {
   source_path: string;
   kb_id: string;
   status: DocStatus;
-  audience: "driver" | "internal";
+  audience: "buyer" | "internal";
   content_hash: string;
   change_note: string;
   created_by: string;

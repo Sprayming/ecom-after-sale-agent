@@ -59,7 +59,7 @@ def create_auth_router() -> APIRouter:
 
     @router.post("/register", response_model=AdminUserView)
     def register(request: RegisterRequest, response: Response) -> AdminUserView:
-        """自助注册：固定创建 viewer（只读），提权必须由 publisher 在用户管理里做。"""
+        """自助注册：固定创建买家（只能在运行时提问），提权必须由主管/测试在用户管理里做。"""
 
         if not settings.AUTH_ALLOW_SELF_REGISTER:
             raise HTTPException(status_code=403, detail="当前环境未开放自助注册，请联系管理员")
@@ -70,7 +70,7 @@ def create_auth_router() -> APIRouter:
             created = users.create_user(
                 settings.DB_PATH,
                 username=request.username,
-                role="viewer",
+                role="buyer",
                 password=request.password,
                 display_name=request.display_name,
             )

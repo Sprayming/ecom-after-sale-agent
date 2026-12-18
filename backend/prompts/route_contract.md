@@ -13,10 +13,10 @@
 
 intent 必须是 general_chat、promotion_consult、product_consult、order_query、refund_request、complaint、unknown 之一。
 
-- 活动达标、活动进度、单量、收入、卡券状态、核销记录、退款进度等实时事实走 order_query 或 promotion_consult。
-- 稳定规则解释（卡券怎么用、退款规则、投诉流程）走 promotion_consult / complaint，并选择对应知识域。
-- 未发货退款、退钱、取消卡券、补偿等高风险诉求走 refund_request。
+- 活动达标、活动进度、下单量、消费汇总、订单状态、物流签收记录、退款进度等实时事实走 order_query 或 promotion_consult。
+- 稳定规则解释（订单怎么发货签收、退款规则、投诉流程）走 promotion_consult / complaint，并选择对应知识域。
+- 未发货退款、退钱、取消订单、补偿等高风险诉求走 refund_request。
 - 投诉、要求人工处理走 complaint。
-- 纯寒暄或与卡券业务无关走 general_chat。
-- 明确否定的动作不算真实诉求，例如“不要退款，只查卡券”应按剩余的卡券问题处理。
+- 纯寒暄或与订单业务无关走 general_chat。
+- 明确否定的动作不算真实诉求，例如“不要退款，只查订单”应按剩余的订单问题处理。
 - “退款流程是什么”等概念解释不算当前退款动作；“我要退款”是真实高风险诉求。

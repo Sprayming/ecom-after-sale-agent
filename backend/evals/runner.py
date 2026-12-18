@@ -62,7 +62,7 @@ class EvalSummary:
 def _response_next_action(response: Any) -> str | None:
     """从 ChatResponse 的真实字段还原本轮 next_action。
 
-    driver 的 ChatResponse 没有顶层 next_action 字段，需要从 clarification /
+    buyer 的 ChatResponse 没有顶层 next_action 字段，需要从 clarification /
     route_plan / needs_human_approval 这些既有字段还原，保证评测不因取不到字段而误判。
     """
     direct = getattr(response, "next_action", None)
@@ -143,7 +143,7 @@ def run_evals(agent, cases: list[EvalCase] | None = None) -> EvalSummary:
     for case in cases:
         request = ChatRequest(
             session_id=f"eval-{case.case_id}",
-            runtime_user_id="eval-driver",
+            runtime_user_id="eval-buyer",
             user_message=case.user_message,
             runtime_context=case.runtime_context,
         )

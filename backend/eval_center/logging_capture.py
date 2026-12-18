@@ -112,7 +112,7 @@ def setup_file_logging(
     log_file = target_dir / "agent.log"
 
     root = logging.getLogger()
-    if getattr(root, "_driver_eval_logging", False):
+    if getattr(root, "_buyer_eval_logging", False):
         return log_file
 
     formatter = logging.Formatter(_LOG_FORMAT)
@@ -130,7 +130,7 @@ def setup_file_logging(
     root.setLevel(logging.INFO)
     root.addHandler(file_handler)
     root.addHandler(sqlite_handler)
-    root._driver_eval_logging = True  # type: ignore[attr-defined]
+    root._buyer_eval_logging = True  # type: ignore[attr-defined]
     return log_file
 
 

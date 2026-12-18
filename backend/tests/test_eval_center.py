@@ -104,7 +104,7 @@ def test_trace_persists_across_store_instances(tmp_path, monkeypatch):
 
     first = TraceStore()
     first.add("session-1", "intent", {"intent": "refund_request"})
-    first.add("session-1", "tool_started", {"tool_name": "lookup_coupon"})
+    first.add("session-1", "tool_started", {"tool_name": "lookup_order"})
 
     # 模拟进程重启：新实例内存为空，但仍能回放落盘事件。
     second = TraceStore()
@@ -188,12 +188,12 @@ def test_collect_bad_cases_from_trace_events(tmp_path):
         connection.execute(
             "INSERT INTO trace_events(session_id, event_type, timestamp, data_json) VALUES (?,?,?,?)",
             ("online-1", "intent", "2026-12-05T10:00:00",
-             '{"user_message":"帮我查下卡券","classified_intent":"order_query"}'),
+             '{"user_message":"帮我查下订单","classified_intent":"order_query"}'),
         )
         connection.execute(
             "INSERT INTO trace_events(session_id, event_type, timestamp, data_json) VALUES (?,?,?,?)",
             ("online-1", "tool_finished", "2026-12-05T10:00:01",
-             '{"tool_name":"get_coupon_status","status":"error","error":"timeout"}'),
+             '{"tool_name":"get_order_status","status":"error","error":"timeout"}'),
         )
         connection.commit()
     finally:
@@ -202,7 +202,7 @@ def test_collect_bad_cases_from_trace_events(tmp_path):
     count = badcases.collect_from_traces(path=db)
     assert count == 1
     rows = store.list_bad_cases(path=db)
-    assert rows[0]["question"] == "帮我查下卡券"
+    assert rows[0]["question"] == "帮我查下订单"
     assert rows[0]["failure_type"] == "tool_error"
 
 
@@ -235,6 +235,6 @@ def test_render_dashboard_contains_data(tmp_path, monkeypatch):
     output = render_dashboard.render(tmp_path / "dashboard.html")
     html = output.read_text(encoding="utf-8")
     assert "跨项目 Agent 评测中台" in html
-    assert "driver-coupon-refund-agent" in html
-    assert "ride-nl2sql-python" in html
+    assert "buyer-order-refund-agent" in html
+    assert "ecom-nl2sql-python" in html
     assert (tmp_path / "index.html").exists()

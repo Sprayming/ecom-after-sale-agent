@@ -184,7 +184,7 @@ def sync_knowledge_dir(
             content_md = md_path.read_text(encoding="utf-8")
             metadata, _ = parse_front_matter(content_md)
             title = str(metadata.get("title") or md_path.stem)
-            audience = str(metadata.get("audience") or "driver")
+            audience = str(metadata.get("audience") or "buyer")
             kb_code = str(metadata.get("kb") or "").strip()
             digest = content_hash_of(content_md)
 
@@ -326,7 +326,7 @@ def create_draft_from_upload(
     title: str,
     kb_code: str,
     content_md: str,
-    audience: str = "driver",
+    audience: str = "buyer",
     change_note: str = "",
     doc_id: str | None = None,
     actor: str = "admin",

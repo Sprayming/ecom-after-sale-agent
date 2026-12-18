@@ -35,10 +35,10 @@ def render_vector_rag_messages(
         else ""
     )
     user_message = (
-        "系统确认的当前司机事实：\n"
-        f"- driver_id: {request.runtime_user_id}\n"
-        f"- driver_name: {request.runtime_driver_name or '未提供'}\n"
-        f"- driver_level: {request.runtime_driver_level or '未提供'}\n"
+        "系统确认的当前买家事实：\n"
+        f"- buyer_id: {request.runtime_user_id}\n"
+        f"- buyer_name: {request.runtime_buyer_name or '未提供'}\n"
+        f"- buyer_level: {request.runtime_buyer_level or '未提供'}\n"
         f"- risk_level: {request.runtime_risk_level or '未提供'}\n"
         "\n"
         f"粗意图：{intent_result.intent}\n"

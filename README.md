@@ -1,10 +1,10 @@
-# 司机卡券 AI 审批助手（driver-coupon-refund-agent）
+# 买家订单 AI 审批助手（buyer-order-refund-agent）
 
-面向网约车司机卡券核销 / 退款 / 核销记录 / 收入查询等高频审批场景的 AI 审批助手。**个人独立项目**：以真实业务痛点为原型，通过 Mock 司机域微服务复刻场景做技术验证。
+面向电商买家订单签收 / 退款 / 签收记录 / 消费查询等高频审批场景的 AI 审批助手。**个人独立项目**：以真实业务痛点为原型，通过 Mock 买家域微服务复刻场景做技术验证。
 
 ## 核心设计
 
-- **业务契约驱动**：将"这券能不能核销/退款"抽象为 `BusinessFactNeed` 契约（7 类事实查询：订单 / 卡券 / 核销 / 退款 / 计价 / 收入 / 身份），LLM 仅负责生成草案，后端硬校验锁定审批口径
+- **业务契约驱动**：将"这笔订单能不能退款"抽象为 `BusinessFactNeed` 契约（7 类事实查询：活动完成度 / 成交单量 / 活动资格 / 售后单退款 / 订单状态 / 物流签收 / 支付消费），LLM 仅负责生成草案，后端硬校验锁定审批口径
 - **6 层决策链**：意图识别 → 业务事实契约 → 证据校验 → 风险与权限门禁 → 草案生成 → 终审校验，每层输入输出结构化，单层异常不拖垮全链路
 - **双轨 RAG**：稳定知识（退款规则 / 话术）走向量检索，实时业务事实走 Tool-Calling 查询 Mock 微服务，杜绝模型编造
 - **全链路 Trace 调试台**：记录每轮对话的决策轨迹与工具调用，线上问题可逐层定位
@@ -25,9 +25,9 @@ pip install -r requirements.txt
 cp ../course.env.example ../course.env  # 填入你的 OpenAI 兼容接口 Key
 uvicorn main:app --reload --port 8000
 
-# Mock 司机域微服务(另开终端,端口 8082)
+# Mock 买家域微服务(另开终端,端口 8082)
 cd backend
-uvicorn driver_service_mock:app --port 8082
+uvicorn buyer_service_mock:app --port 8082
 
 # 前端
 cd frontend
@@ -42,30 +42,33 @@ cd backend && pytest
 
 ### 数据源模式
 
-司机域事实服务只读中台库（SQLite 或 MySQL），不再返回手写 Mock：
+买家域事实服务自带电商售后事实库（SQLite：`backend/data/buyer_facts.db`，首次启动自动建表播种），不再返回手写 Mock：
 
-- 卡券列表 / 核销记录 → 真实券明细，按 `driver_id` 查询
-- 司机单量 / 收入 → 司机日事实（29 城 × 69 天，269,454 行）；城市日单量、GMV、客单价、平台抽成与真实库 0 差异
-- 活动完成度 / 活动资格 / 退款 → 中台暂无对应事实（退款列全为 0），接口返回「暂无数据」
-- 前端司机下拉框为真实司机 ID
-- 默认直连中台 MySQL（只读账号 `nl2sql_ro`，可用 `DRIVER_FACT_DB_URL` 覆盖）；中台不可用时回退 `DRIVER_FACT_DB` 指向的 SQLite 快照
+- 订单列表 → 待发货 / 已签收 / 已关闭 / 已退款四态订单
+- 物流签收 → 按订单号回查发货、签收时间与关联售后单
+- 售后单退款 → 处理中 / 已到账 / 已驳回三种状态（不传售后单号返回最近三条）
+- 活动完成度 / 活动资格 → 促销活动目标单量与参与资格（含不通过原因）
+- 支付消费 → 区间消费金额、订单笔数与退款金额占比
+- 前端买家下拉框为演示库内买家 ID（刘国强 / 韦志宁 / 顾宗峰），评测用 `eval-buyer`
+- 事实库路径可用 `BUYER_FACT_DB` 覆盖；接真实电商后端时只改 `BUYER_SERVICE_BASE_URL`，Agent 协议不动
 
 ### 管理后台登录（内部员工）
 
-管理台按角色开放权限，服务端强制校验：`viewer` 只读审计 / `editor` 改草稿并提交 / `reviewer` 审核 / `publisher` 发布、灰度、回滚。
+RBAC 五个角色，服务端强制校验（前端隐藏入口只是体验优化）：
 
-首次启动会自动播种四个演示账号（密码为 `AGENT_AUTH_SEED_PASSWORD`，默认 `demo123456`）：
+| 角色 | 能做什么 |
+|---|---|
+| 买家 `buyer` | 只能在运行时提问（查退款/签收/消费、提交报障工单），进不了管理者后台 |
+| 客服 `support` | 运行时知识库问答（可见 internal_playbook）+ 处理买家报障/投诉工单 |
+| 运营 `operator` | 运行时问答 + 退款审批（通过/驳回），可看审计与评测 |
+| 主管 `supervisor` | 全部权限：角色与账号管理、知识库上传/删减/审核/发布/灰度/回滚、退款审批、工单 |
+| 测试 `tester` | 与主管相同（全部权限开放） |
 
-| 账号 | 角色 | 能做什么 |
-|---|---|---|
-| `admin` | publisher | 全部操作（含发布与回滚） |
-| `reviewer` | reviewer | 审核通过/驳回 |
-| `editor` | editor | 同步草稿、提交审核 |
-| `viewer` | viewer | 只读审计日志 |
+首次启动会自动播种五个演示账号（密码为 `AGENT_AUTH_SEED_PASSWORD`，默认 `demo123456`）：`supervisor` / `tester` / `operator` / `support` / `buyer`。老库（四角色 viewer/editor/reviewer/publisher）启动时自动迁移角色名，无需重建数据库。
 
-会话使用 HttpOnly Cookie（8 小时），前端不接触任何令牌；机器调用仍可用 `X-Admin-Token`。
+会话使用 HttpOnly Cookie（8 小时），前端不接触任何令牌；机器调用仍可用 `X-Admin-Token`（视作主管）。
 
-登录页支持自助注册：注册账号固定为 `viewer`（只读），注册后自动登录；需要编辑/审核/发布权限，由 `publisher` 在「用户管理」里改角色。用户管理（增删账号、改角色、重置密码、停用）仅 `publisher` 可见，所有变更写入审计。生产环境可设 `AGENT_ALLOW_SELF_REGISTER=false` 关闭注册入口。
+登录页支持自助注册：注册账号固定为 `buyer`（仅运行时提问），注册后自动登录；需要其他角色由主管/测试在「角色与账号」里分配。角色与账号管理（增删账号、改角色、重置密码、停用）仅主管/测试可见，所有变更写入审计。生产环境可设 `AGENT_ALLOW_SELF_REGISTER=false` 关闭注册入口。
 
 
 ## Docker 一键部署
@@ -77,8 +80,8 @@ docker compose up -d --build
 
 - 前端对话台：http://localhost （默认 80 端口，`FRONTEND_PORT=8080 docker compose up -d` 可改）
 - 后端 API + Trace 调试台：http://localhost:8000
-- 三个容器：`frontend`（nginx 托管 React 产物，`/api` 反代后端）→ `backend`（FastAPI，首启自动播种 SQLite 平台库）→ `driver-mock`（Mock 司机域微服务，仅容器内网可见）
-- 接真实司机域后端时，只需把 `docker-compose.yml` 里 `DRIVER_SERVICE_BASE_URL` 改为真实地址
+- 三个容器：`frontend`（nginx 托管 React 产物，`/api` 反代后端）→ `backend`（FastAPI，首启自动播种 SQLite 平台库）→ `buyer-mock`（Mock 买家域微服务，仅容器内网可见）
+- 接真实买家域后端时，只需把 `docker-compose.yml` 里 `BUYER_SERVICE_BASE_URL` 改为真实地址
 
 ## 目录结构
 

@@ -27,10 +27,10 @@ INTENT_RULES: list[tuple[Intent, list[str], str]] = [
         ],
         "用户表达了投诉或强烈不满。",
     ),
-    ("refund_request", ["退款", "退卡", "取消卡券", "无法使用", "临时有事"], "用户在询问退款、退货或质量问题。"),
-    ("order_query", ["卡券", "核销", "订单", "订单状态"], "用户在询问卡券核销状态或订单状态。"),
-    ("promotion_consult", ["优惠券", "活动", "打折", "券"], "用户在询问卡券优惠或活动。"),
-    ("product_consult", ["日卡", "夜卡", "月卡", "时段卡", "推荐", "哪个好"], "用户在询问商品或推荐。"),
+    ("refund_request", ["退款", "退卡", "取消订单", "无法使用", "临时有事"], "用户在询问退款、退货或质量问题。"),
+    ("order_query", ["订单", "签收", "订单", "订单状态"], "用户在询问订单签收状态或订单状态。"),
+    ("promotion_consult", ["优惠券", "活动", "打折", "满减"], "用户在询问订单优惠或活动。"),
+    ("product_consult", ["日卡", "夜卡", "会员卡", "时段卡", "推荐", "哪个好"], "用户在询问商品或推荐。"),
     ("general_chat", ["你好", "您好", "在吗", "谢谢"], "用户只是普通问候。"),
 ]
 
@@ -42,19 +42,19 @@ EXACT_INTENT_PHRASES: list[tuple[Intent, list[str], str]] = [
     ("complaint", ["转人工", "人工客服", "人工服务", "投诉电话"], "用户明确要求人工介入。"),
 ]
 
-#  对齐：司机询问自身身份/等级/权益的表达——答案只来自 Runtime Context，
+#  对齐：买家询问自身身份/等级/权益的表达——答案只来自 Runtime Context，
 
-# 不能走业务工具或知识检索。先排除退款/卡券等明确业务动作，
-# 否则「我的卡券能退吗」会被「我的卡券」误判成身份问题。
+# 不能走业务工具或知识检索。先排除退款/订单等明确业务动作，
+# 否则「我的订单能退吗」会被「我的订单」误判成身份问题。
 RUNTIME_IDENTITY_KEYWORDS: list[str] = [
     "我是谁", "我的身份", "我的等级", "我几级", "我是什么等级",
     "我的账号", "我的用户", "我的权益", "我的资料", "我的信息",
 ]
 RUNTIME_IDENTITY_EXCLUSIONS: list[str] = [
-    "退款", "退货", "退券", "退卡", "申请", "卡券", "订单", "核销",
+    "退款", "退货", "退单", "申请", "订单", "签收",
 ]
 
-#  对齐（路由侧）：司机主动索要受保护信息，也归到 security_request。
+#  对齐（路由侧）：买家主动索要受保护信息，也归到 security_request。
 
 # 这类问法本身不一定命中注入正则，所以单独列一份词表（与  route_intent 同款口径）。
 
@@ -106,7 +106,7 @@ def classify_intent(user_message: str, hits: list[KnowledgeHit] | None = None) -
         matched = first_matched_keywords(message, phrases)
         if matched:
             return IntentResult(intent=intent, matched_keywords=matched, explanation=explanation)
-    #  对齐：身份直答优先于普通业务意图，但必须先排除明确的退款/卡券动作。
+    #  对齐：身份直答优先于普通业务意图，但必须先排除明确的退款/订单动作。
 
     if not any(keyword in message for keyword in RUNTIME_IDENTITY_EXCLUSIONS):
         identity_matched = first_matched_keywords(message, RUNTIME_IDENTITY_KEYWORDS)
@@ -114,7 +114,7 @@ def classify_intent(user_message: str, hits: list[KnowledgeHit] | None = None) -
             return IntentResult(
                 intent="runtime_identity",
                 matched_keywords=identity_matched,
-                explanation="司机在询问自身身份、等级或权益，直接读 Runtime Context 作答。",
+                explanation="买家在询问自身身份、等级或权益，直接读 Runtime Context 作答。",
             )
     for intent, keywords, explanation in INTENT_RULES:
         matched = first_matched_keywords(message, keywords)

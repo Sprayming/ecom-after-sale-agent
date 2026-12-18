@@ -49,7 +49,7 @@ def evaluate_quality_case(
     """跑一条用例，算 recall@k、precision@k 和是否兜底。
 
     Task 15 扩展：
-    - 用 case.runtime_role 决定 RBAC 过滤（driver/agent/admin 可见范围不同）；
+    - 用 case.runtime_role 决定 RBAC 过滤（buyer/agent/admin 可见范围不同）；
     - 若命中 case.forbidden_chunk_ids → forbidden_hit=True 且 passed=False；
     - evaluate_quality_case 链路同步线上（release 索引 + RBAC + hybrid）。
 

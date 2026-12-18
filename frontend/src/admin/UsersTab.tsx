@@ -1,4 +1,4 @@
-// 用户管理（方案 A）：publisher 才能进入。
+// 角色与账号（五角色）：主管/测试才能进入。
 // 支持新增账号、改角色、停用/启用、重置密码、删除；服务端二次校验并写审计。
 import { useEffect, useState } from "react";
 import {
@@ -11,13 +11,14 @@ import {
   updateAccount,
 } from "../lib/adminClient";
 
-const ROLES: AdminAccount["role"][] = ["viewer", "editor", "reviewer", "publisher"];
+const ROLES: AdminAccount["role"][] = ["buyer", "support", "operator", "supervisor", "tester"];
 
 const ROLE_LABEL: Record<AdminAccount["role"], string> = {
-  viewer: "只读",
-  editor: "内容编辑",
-  reviewer: "审核",
-  publisher: "发布管理员",
+  buyer: "买家（仅运行时提问）",
+  support: "客服（工单 + 知识问答）",
+  operator: "运营（退款审批）",
+  supervisor: "主管（全权限）",
+  tester: "测试（全权限）",
 };
 
 export function UsersTab() {
@@ -29,7 +30,7 @@ export function UsersTab() {
     username: "",
     display_name: "",
     password: "",
-    role: "viewer" as AdminAccount["role"],
+    role: "support" as AdminAccount["role"],
   });
 
   async function refresh() {
@@ -62,7 +63,7 @@ export function UsersTab() {
         role: draft.role,
         display_name: draft.display_name.trim(),
       });
-      setDraft({ username: "", display_name: "", password: "", role: "viewer" });
+      setDraft({ username: "", display_name: "", password: "", role: "support" });
       setCreating(false);
     });
   }

@@ -156,7 +156,7 @@ export function PublishTab({ onChanged }: { onChanged?: () => void }) {
               type="text"
               value={label}
               onChange={(e) => setLabel(e.target.value)}
-              placeholder="例如：周末日卡灰度版"
+              placeholder="例如：周末生鲜套餐灰度版"
             />
           </label>
           <label className="checkbox-label">
@@ -170,12 +170,12 @@ export function PublishTab({ onChanged }: { onChanged?: () => void }) {
           {asCandidate && (
             <>
               <label>
-                灰度白名单（司机 ID，逗号/换行分隔）：
+                灰度白名单（买家 ID，逗号/换行分隔）：
                 <textarea
                   rows={2}
                   value={whitelist}
                   onChange={(e) => setWhitelist(e.target.value)}
-                  placeholder="driver-gray-whitelist"
+                  placeholder="buyer-gray-whitelist"
                 />
               </label>
               <label>

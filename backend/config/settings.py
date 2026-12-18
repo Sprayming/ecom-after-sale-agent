@@ -47,8 +47,8 @@ LOW_CONFIDENCE_THRESHOLD = 0.49
 RERANK_ENABLED_ENV = "AGENT_RAG_RERANK_ENABLED"
 RERANK_MODEL_DEFAULT = "Qwen/Qwen3-Reranker-8B"
 RERANK_INSTRUCTION_DEFAULT = (
-    "Given a customer-service question about driver coupons and refunds, rank passages that directly "
-    "answer it higher. Prefer currently effective coupon rules over retired 2025 campaign notes, and "
+    "Given a customer-service question about buyer orders and refunds, rank passages that directly "
+    "answer it higher. Prefer currently effective order rules over retired 2025 campaign notes, and "
     "prefer passages that contain the exact refund, usage, activation or complaint constraints needed "
     "to answer the user."
 )
@@ -66,9 +66,9 @@ NORMALIZATION_RULES: list[tuple[str, str, str]] = [
     ("怎么退", "如何申请退款", "对齐退款流程的知识库用词"),
     ("几天到账", "退款到账时效", "把口语到账问法对齐到时效规则"),
     ("钱什么时候回来", "退款到账时效", "对齐退款到账时效规则"),
-    ("用过了", "已经核销使用", "对齐“不支持退款情形”里的已使用措辞"),
-    ("这卡", "卡券", "把指代词“这卡”对齐到业务对象“卡券”"),
-    ("那卡", "卡券", "把指代词“那卡”对齐到业务对象“卡券”"),
+    ("用过了", "已经签收使用", "对齐“不支持退款情形”里的已使用措辞"),
+    ("这卡", "订单", "把指代词“这卡”对齐到业务对象“订单”"),
+    ("那卡", "订单", "把指代词“那卡”对齐到业务对象“订单”"),
 ]
 
 # #query改写
@@ -162,8 +162,8 @@ AUTH_COOKIE_NAME = "agent_admin_session"
 AUTH_SESSION_TTL_HOURS = int(os.getenv("AGENT_AUTH_SESSION_TTL_HOURS", "8"))
 # 首次启动自动播种的演示账号密码（仅本地演示；生产必须显式注入强密码或关闭播种）。
 AUTH_SEED_PASSWORD = os.getenv("AGENT_AUTH_SEED_PASSWORD", "demo123456")
-# 是否允许登录页自助注册：默认允许，且只能注册为 viewer（只读），
-# 需要编辑/审核/发布权限必须由 publisher 在「用户管理」里提权。生产可设为 false。
+# 是否允许登录页自助注册：默认允许，且只能注册为 buyer（仅运行时提问，无后台权限），
+# 需要客服/运营/主管/测试角色必须由主管或测试在「用户管理」里分配。生产可设为 false。
 AUTH_ALLOW_SELF_REGISTER = os.getenv("AGENT_ALLOW_SELF_REGISTER", "true").lower() in (
     "1",
     "true",
@@ -183,10 +183,10 @@ DB_PATH = Path(os.getenv("AGENT_DB_PATH", str(BACKEND_DIR / "data" / "rag_platfo
 FUSION_QUERY_COUNT = int(os.getenv("AGENT_RAG_FUSION_QUERY_COUNT", "3"))
 RRF_K = 60
 
-# ── 实时业务事实接入：司机运力业务后端 ──
-# 默认指向本地 mock 服务（driver_service_mock.py，端口 8082）。
-# 替换为真实后端地址时只需改环境变量 DRIVER_SERVICE_BASE_URL。
-DRIVER_SERVICE_BASE_URL = os.getenv(
-    "DRIVER_SERVICE_BASE_URL",
-    os.getenv("AGENT_DRIVER_SERVICE_BASE_URL", "http://localhost:8082"),
+# ── 实时业务事实接入：买家电商交易后端 ──
+# 默认指向本地 mock 服务（buyer_service_mock.py，端口 8082）。
+# 替换为真实后端地址时只需改环境变量 BUYER_SERVICE_BASE_URL。
+BUYER_SERVICE_BASE_URL = os.getenv(
+    "BUYER_SERVICE_BASE_URL",
+    os.getenv("AGENT_BUYER_SERVICE_BASE_URL", "http://localhost:8082"),
 )

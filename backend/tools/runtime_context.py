@@ -1,6 +1,6 @@
 """Runtime Context：读取请求自带的已知事实 + 归属边界 + 脱敏。
 
-`tools/runtime_context.py`。和 `integrations/driver_service_client.py` 的分工：
+`tools/runtime_context.py`。和 `integrations/buyer_service_client.py` 的分工：
 
 - 下游客户端：调后端拿**实时业务事实**（可能失败 → 降级）
 - 本模块：只读请求里用户**已知**的信息，且只允许当前用户自己的；进入模型前统一脱敏
@@ -51,24 +51,24 @@ def known_facts_from_request(request: Any) -> dict[str, Any]:
     return context if isinstance(context, dict) else {}
 
 
-def known_coupons_from_request(request: Any) -> list[dict[str, Any]]:
-    """从请求上下文里取用户已知卡券；只返回归属当前用户的条目。"""
+def known_orders_from_request(request: Any) -> list[dict[str, Any]]:
+    """从请求上下文里取用户已知订单；只返回归属当前用户的条目。"""
 
-    driver_id = str(getattr(request, "runtime_user_id", "") or "").strip()
-    coupons = known_facts_from_request(request).get("coupons") or []
-    if not isinstance(coupons, list):
+    buyer_id = str(getattr(request, "runtime_user_id", "") or "").strip()
+    orders = known_facts_from_request(request).get("orders") or []
+    if not isinstance(orders, list):
         return []
-    return [item for item in coupons if isinstance(item, dict) and ensure_coupon_owned(item, driver_id)]
+    return [item for item in orders if isinstance(item, dict) and ensure_order_owned(item, buyer_id)]
 
 
-def ensure_coupon_owned(coupon: dict[str, Any], driver_id: str) -> bool:
-    """归属校验：卡券上带 driverId 时必须等于当前司机。
+def ensure_order_owned(order: dict[str, Any], buyer_id: str) -> bool:
+    """归属校验：订单上带 buyerId 时必须等于当前买家。
 
-    没带归属信息时放行——和 `driver_service_client` 的 data 级校验同口径：
+    没带归属信息时放行——和 `buyer_service_client` 的 data 级校验同口径：
     后端没给归属就无法判断，交回给下游的 404 语义兜底。
     """
 
-    owner = str(coupon.get("driverId") or coupon.get("driver_id") or "").strip()
+    owner = str(order.get("buyerId") or order.get("buyer_id") or "").strip()
     if not owner:
         return True
-    return owner == driver_id.strip()
+    return owner == buyer_id.strip()

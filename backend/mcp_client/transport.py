@@ -198,10 +198,10 @@ class LocalTransport:
         self._tools = specs
         self._resources = {}
         self._prompts = {
-            "prompt://driver/tool-observation": {
-                "name": "prompt://driver/tool-observation",
+            "prompt://buyer/tool-observation": {
+                "name": "prompt://buyer/tool-observation",
                 "title": "工具 Observation 口径",
-                "content": "把工具返回压缩成事实摘要，保留必要字段和 omitted_fields；driverId 和 bankAccount 必须过滤。",
+                "content": "把工具返回压缩成事实摘要，保留必要字段和 omitted_fields；buyerId 和 bankAccount 必须过滤。",
             },
         }
         for spec in specs.values():
@@ -230,7 +230,7 @@ class LocalTransport:
                     "resources": {"subscribe": False},
                     "prompts": {},
                 },
-                "serverInfo": {"name": "driver-local", "version": "1.0.0"},
+                "serverInfo": {"name": "buyer-local", "version": "1.0.0"},
             }
         if method == "tools/list":
             return {"tools": [self._to_mcp_tool(spec) for spec in self._tools.values()]}

@@ -42,7 +42,7 @@ def test_tr10_2_draft_clause_zero_recall(db_with_seed):
 
     idx = index_cache.get_release_index("rel-0001", db_path=db_with_seed)
     chunk_ids = set(idx.chunks_by_id.keys())
-    # draft 版本 doc-coupon-refund-v2 不在 rel-0001 的 release_items 中，
+    # draft 版本 doc-order-refund-v2 不在 rel-0001 的 release_items 中，
     # 其切片 chunk_id 不会出现在索引里。
     assert not any("v2" in cid for cid in chunk_ids)
 
@@ -55,7 +55,7 @@ def test_tr10_1_historical_chunk_present_in_release_index(db_with_seed):
         chunk for chunk in idx.chunks_by_id.values()
         if chunk.effective_status == "historical"
     ]
-    assert len(historical_chunks) > 0, "stable 索引应包含 historical chunk（2025 月卡折扣券）"
+    assert len(historical_chunks) > 0, "stable 索引应包含 historical chunk（2025 会员卡折扣券）"
 
 
 def test_tr10_1_historical_chunk_enters_candidate_pool(db_with_seed):
@@ -88,12 +88,12 @@ def test_tr10_1_historical_soft_demoted_for_non_history_query(db_with_seed):
 
     # 非历史问题（如"怎么退款"）：历史片段应被降权。
     reasons_normal = explain_rerank_reasons("怎么申请退款", hit, asks_for_history=False)
-    assert "历史卡券降权" in reasons_normal
-    demotion_weight = REASON_WEIGHTS["历史卡券降权"]
+    assert "历史订单降权" in reasons_normal
+    demotion_weight = REASON_WEIGHTS["历史订单降权"]
     assert demotion_weight < 0, "历史片段降权权重应为负"
 
-    # 历史问题（如"2025 月卡折扣券还有吗"）：历史片段正向加权，不能只是「不降权」。
-    reasons_history = explain_rerank_reasons("2025 年月卡折扣券还有吗", hit, asks_for_history=True)
+    # 历史问题（如"2025 会员卡折扣券还有吗"）：历史片段正向加权，不能只是「不降权」。
+    reasons_history = explain_rerank_reasons("2025 年会员卡折扣券还有吗", hit, asks_for_history=True)
     assert "用户明确问历史，历史片段加权" in reasons_history
-    assert "历史卡券降权" not in reasons_history
+    assert "历史订单降权" not in reasons_history
     assert REASON_WEIGHTS["用户明确问历史，历史片段加权"] > 0, "历史问题应给正向权重"

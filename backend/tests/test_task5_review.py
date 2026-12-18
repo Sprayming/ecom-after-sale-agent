@@ -12,7 +12,7 @@ from store import repository as repo
 from store.db import transaction
 from store.seed import seed
 
-DRAFT_VERSION = "doc-coupon-refund-v2"  # 种子中自带的草稿
+DRAFT_VERSION = "doc-order-refund-v2"  # 种子中自带的草稿
 
 
 @pytest.fixture()
@@ -68,7 +68,7 @@ def test_tr5_1_illegal_transitions_409(client_db):
 
     # 已发布版本 approve → 409。
     published = client.post(
-        "/admin/versions/doc-coupon-refund-v1/review",
+        "/admin/versions/doc-order-refund-v1/review",
         headers=headers,
         json={"action": "approve", "comment": "ok"},
     )

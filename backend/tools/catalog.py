@@ -1,15 +1,15 @@
-"""司机域 MCP-style 工具目录。
+"""买家域 MCP-style 工具目录。
 
 设计原则：
 1. 工具定义自带 resource_uri 和 prompt_id，边界有标准位置，不散落在 description 里。
 2. catalog 统一管理 tools / resources / prompts，Agent 和 Hooks 从目录读，不从 TOOL_SPECS 直接读。
 3. binding_summary() 返回工具 + 资源 + Prompt 的绑定关系，让调试台看到"这个工具挂了哪些边界文档"。
 
-司机域多团队场景：
-- 退款团队：get_refund_status → resource://driver/tools/refund-status-boundary
-- 营销运营团队：get_coupon_status / get_activity_progress / get_activity_qualification
-- 风控/客服团队：get_verification_record / get_income_summary
-- 订单/运力团队：get_driver_order_count
+买家域多团队场景：
+- 退款团队：get_refund_status → resource://buyer/tools/refund-status-boundary
+- 营销运营团队：get_order_status / get_promotion_progress / get_promotion_qualification
+- 风控/客服团队：get_logistics_record / get_payment_summary
+- 订单/电商团队：get_buyer_order_count
 """
 
 from __future__ import annotations
@@ -25,8 +25,8 @@ from api.schemas import (
 from tools.contracts import TOOL_SPECS
 
 
-class DriverToolCatalog:
-    """司机域 MCP-style 工具目录：多团队协作时的统一入口。
+class BuyerToolCatalog:
+    """买家域 MCP-style 工具目录：多团队协作时的统一入口。
 
     每个工具挂 resource_uri 指向独立的边界文档，prompt_id 指向统一的口径模板。
     Agent 调用工具前可以先读边界，而不是靠 description 里的一句话。
@@ -53,7 +53,7 @@ class DriverToolCatalog:
         resources: dict[str, MCPResource] = {}
         for name, spec in self._tools.items():
             for uri in spec.resource_uris:
-                # 资源标题从 URI 推导：resource://driver/tools/refund-status-boundary → 退款进度工具边界
+                # 资源标题从 URI 推导：resource://buyer/tools/refund-status-boundary → 退款进度工具边界
                 title = self._resource_title(uri)
                 resources[uri] = MCPResource(
                     uri=uri,
@@ -61,8 +61,8 @@ class DriverToolCatalog:
                     content="\n".join(spec.boundary),
                 )
         # 全局高风险边界资源
-        resources["resource://driver/high-risk-boundary"] = MCPResource(
-            uri="resource://driver/high-risk-boundary",
+        resources["resource://buyer/high-risk-boundary"] = MCPResource(
+            uri="resource://buyer/high-risk-boundary",
             title="高风险动作边界",
             content="退款、取消订单、补偿和改地址需要后续受控流程和人工确认，不能由普通 Tool Use 自动执行。",
         )
@@ -71,16 +71,16 @@ class DriverToolCatalog:
     def _build_prompts(self) -> dict[str, MCPPrompt]:
         """统一工具返回的口径模板。"""
         return {
-            "prompt://driver/tool-observation": MCPPrompt(
-                prompt_id="prompt://driver/tool-observation",
+            "prompt://buyer/tool-observation": MCPPrompt(
+                prompt_id="prompt://buyer/tool-observation",
                 title="工具 Observation 口径",
                 content=(
                     "把工具返回压缩成事实摘要，保留必要字段和 omitted_fields，"
-                    "不把内部调试字段暴露给用户。司机域红线：driverId 和 bankAccount 必须过滤。"
+                    "不把内部调试字段暴露给用户。买家域红线：buyerId 和 bankAccount 必须过滤。"
                 ),
             ),
-            "prompt://driver/high-risk-handoff": MCPPrompt(
-                prompt_id="prompt://driver/high-risk-handoff",
+            "prompt://buyer/high-risk-handoff": MCPPrompt(
+                prompt_id="prompt://buyer/high-risk-handoff",
                 title="高风险转人工口径",
                 content=(
                     "遇到退款、取消订单、补偿等高风险动作时，说明不能自动执行，"
@@ -97,9 +97,9 @@ class DriverToolCatalog:
             "order-count-boundary": "单量统计工具边界",
             "activity-qualification-boundary": "活动资格工具边界",
             "refund-status-boundary": "退款进度工具边界",
-            "coupon-status-boundary": "卡券状态工具边界",
-            "verification-record-boundary": "核销记录工具边界",
-            "income-summary-boundary": "收入统计工具边界",
+            "order-status-boundary": "订单状态工具边界",
+            "verification-record-boundary": "签收记录工具边界",
+            "income-summary-boundary": "消费统计工具边界",
         }
         for key, title in mapping.items():
             if key in uri:
@@ -128,16 +128,16 @@ class DriverToolCatalog:
         """汇总工具、资源和 Prompt 绑定关系，方便观察 MCP 不是单个函数列表。"""
         if risk_level == "high":
             return MCPBindingSummary(
-                tool_source="driver_tool_catalog",
+                tool_source="buyer_tool_catalog",
                 selected_tool=None,
                 available_tools=sorted(self._tools.keys()),
-                resources=["resource://driver/high-risk-boundary"],
-                prompts=["prompt://driver/high-risk-handoff"],
+                resources=["resource://buyer/high-risk-boundary"],
+                prompts=["prompt://buyer/high-risk-handoff"],
                 boundary="高风险动作必须走受控工作流，不能由普通 Tool Use 自动执行。",
             )
         if action is None:
             return MCPBindingSummary(
-                tool_source="driver_tool_catalog",
+                tool_source="buyer_tool_catalog",
                 selected_tool=None,
                 available_tools=sorted(self._tools.keys()),
                 resources=[],
@@ -146,7 +146,7 @@ class DriverToolCatalog:
             )
         definition = self._tools[action.tool_name]
         return MCPBindingSummary(
-            tool_source="driver_tool_catalog",
+            tool_source="buyer_tool_catalog",
             selected_tool=definition.name,
             available_tools=sorted(self._tools.keys()),
             resources=definition.resource_uris,
@@ -156,4 +156,4 @@ class DriverToolCatalog:
 
 
 # 全局单例
-DRIVER_TOOL_CATALOG = DriverToolCatalog()
+BUYER_TOOL_CATALOG = BuyerToolCatalog()

@@ -158,7 +158,7 @@ def _chunks_from_sections(
                     topic=str(section.metadata.get("topic") or ""),
                     text=chunk_text,
                     kb_id=str(section.metadata.get("kb") or ""),
-                    audience=str(section.metadata.get("audience") or "driver"),
+                    audience=str(section.metadata.get("audience") or "buyer"),
                     policy_codes=_metadata_as_str_list(section.metadata.get("policy_codes")),
                     product_names=_metadata_as_str_list(section.metadata.get("product_names")),
                     effective_from=(
@@ -223,8 +223,8 @@ def query_asks_for_history(query: str) -> bool:
     """判断用户是否明确询问历史活动或复盘内容。"""
 
     lowered_query = query.lower()
-    # 卡券业务的历史词：2025 年月卡折扣券已下线，问老活动要放行 historical 片段。
-    return any(term in lowered_query for term in ["历史", "复盘", "双11", "2024", "2025", "老卡券"])
+    # 订单业务的历史词：2025 年会员卡折扣券已下线，问老活动要放行 historical 片段。
+    return any(term in lowered_query for term in ["历史", "复盘", "双11", "2024", "2025", "老订单"])
 
 
 def should_include_chunk_for_query(chunk: KnowledgeChunk, asks_for_history: bool) -> bool:

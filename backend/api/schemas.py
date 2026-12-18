@@ -15,7 +15,7 @@ Intent = Literal[
     "order_query",
     "refund_request",
     "complaint",
-    # 司机问自身身份/等级/权益时直接读 Runtime Context，不走业务工具与知识检索。
+    # 买家问自身身份/等级/权益时直接读 Runtime Context，不走业务工具与知识检索。
     "runtime_identity",
     # 索要系统提示词/隐藏推理/工具 schema，或消息命中 Prompt Injection 特征。
     # 由 rag/intent.py 的路由侧产出，customer_service_agent 的响应侧统一拒答。
@@ -25,20 +25,21 @@ Intent = Literal[
 
 # 检索场景（scene）是「检索前计划」层的概念，和 Intent 不是一回事——
 # intent 回答「用户想干什么」，scene 回答「该去哪些主题的知识里找」。
-# 取值按卡券业务定（refund/usage/promotion/complaint），unknown 保留全主题兜底。
+# 取值按订单业务定（refund/usage/promotion/complaint），unknown 保留全主题兜底。
 RetrievalScene = Literal["refund", "usage", "promotion", "complaint", "unknown"]
 
 # —— RAG 平台化（Task 2）新增的领域字面量 ——
-# Role：请求方角色。项目环境由前端切换器注入，生产由网关注入；
+# Role：请求方角色，五档——买家 / 客服 / 运营 / 主管 / 测试（见 store/roles.py）。
+# 项目环境由前端切换器注入，生产由网关注入；
 # 后端只信 ChatRequest 顶层的 runtime_role，用户消息文本里自称管理员无效（AC-8）。
-Role = Literal["driver", "agent", "admin"]
+Role = Literal["buyer", "support", "operator", "supervisor", "tester"]
 # DocStatus：文档版本生命周期状态（与 store/schema.sql 的注释口径保持一致）。
 # draft 草稿 → submitted 待审核 → approved 审核通过待发布 → published 已发布；archived 归档。
 DocStatus = Literal["draft", "submitted", "approved", "published", "archived"]
 # ReleaseStatus：candidate 灰度中 / stable 全量稳定 / rolled_back 已回滚（历史留存）。
 ReleaseStatus = Literal["candidate", "stable", "rolled_back"]
-# Audience：driver 司机可见；internal 仅内部角色，对司机全通道物理不可达（FR-9）。
-Audience = Literal["driver", "internal"]
+# Audience：buyer 买家可见；internal 仅内部角色，对买家全通道物理不可达（FR-9）。
+Audience = Literal["buyer", "internal"]
 
 class HistoryMessage(BaseModel):
     """一轮历史对话：由客户端回传，服务端只做压缩和脱敏，不信任其业务结论。"""
@@ -52,10 +53,10 @@ class ChatRequest(BaseModel):
 
     session_id: str = Field(..., description="会话 ID，用于关联用户请求和响应")
     # runtime_* 是系统确认过的事实，不能让用户在聊天里自称会员或冒充身份。
-    runtime_user_id: str = Field(..., description="运行时司机ID，用于关联用户请求和响应")
-    runtime_driver_name: str| None = Field(default=None, description="运行时司机姓名，用于关联用户请求和响应")
-    runtime_driver_phone: str| None = Field(default=None, description="运行时司机手机号，用于关联用户请求和响应")
-    runtime_driver_level: str| None = Field(default=None, description="运行时司机等级，用于关联用户请求和响应")
+    runtime_user_id: str = Field(..., description="运行时买家ID，用于关联用户请求和响应")
+    runtime_buyer_name: str| None = Field(default=None, description="运行时买家姓名，用于关联用户请求和响应")
+    runtime_buyer_phone: str| None = Field(default=None, description="运行时买家手机号，用于关联用户请求和响应")
+    runtime_buyer_level: str| None = Field(default=None, description="运行时买家等级，用于关联用户请求和响应")
     runtime_risk_level:str|None = Field(default=None, description="调试后台当前选择的风险等级")
     # user_message 才是真正交给模型的用户输入，必须和 runtime_* 分开放。
     user_message: str = Field(..., description="用户输入的问题")
@@ -65,10 +66,10 @@ class ChatRequest(BaseModel):
     reasoning_view: ReasoningView="default"# 推理视图，默认默认
     debug: bool = True # 是否开启调试模式
     # —— RAG 平台化（Task 2）——
-    # 请求角色，默认 driver。旧前端不传该字段时按司机处理（TR-2.1，不产生 422）。
+    # 请求角色，默认 buyer。旧前端不传该字段时按买家处理（TR-2.1，不产生 422）。
     # 安全口径：只信任这个由前端切换器/生产网关传入的顶层字段，
     # 禁止从 user_message 文本里识别身份（AC-8 伪造提权测试依据）。
-    runtime_role: Role = "driver"
+    runtime_role: Role = "buyer"
 
 class IntentResult(BaseModel):
     """意图识别结果"""
@@ -113,7 +114,7 @@ class KnowledgeChunk(BaseModel):
     # —— RAG 平台化（Task 2）新增字段 ——
     # 全部带默认值：旧链路构造 KnowledgeChunk 时不传这些字段也不破（向后兼容）。
     kb_id: str = ""  # 所属知识库 ID（多知识库隔离，FR-8）
-    audience: str = "driver"  # driver / internal（internal 对司机物理不可达，FR-9）
+    audience: str = "buyer"  # buyer / internal（internal 对买家物理不可达，FR-9）
     policy_codes: list[str] = Field(default_factory=list)  # 政策编号，如 P-REF-001（BM25 专路）
     product_names: list[str] = Field(default_factory=list)  # 商品名，如 周末日卡（BM25 专路）
     effective_from: str | None = None  # 生效起点 ISO（展示/预留，本期不按它硬过滤，见 FR-7）
@@ -251,7 +252,7 @@ class RagQualityCase(BaseModel):
     expected_chunk_ids: list[str]
     forbidden_chunk_ids: list[str] = Field(default_factory=list)
     must_fallback: bool = False
-    runtime_role: str = "driver"
+    runtime_role: str = "buyer"
     require_historical_demoted: bool = False
 
 class RagQualityCaseResult(BaseModel):
@@ -268,7 +269,7 @@ class RagQualityCaseResult(BaseModel):
     precision_at_k: float
     fallback: bool
     forbidden_hit: bool = False
-    runtime_role: str = "driver"
+    runtime_role: str = "buyer"
     passed: bool
 
 class RagQualitySummary(BaseModel):
@@ -309,6 +310,8 @@ class ChatResponse(BaseModel):
     # 新增：本轮最终动作。评测/调试台直接读这个字段，避免从 clarification /
     # route_plan 反推导致「要求澄清」被误判成「进入工作流」。
     next_action: str | None = None
+    # 新增：Agent 无法闭环、自动转客服时生成的工单号；买家端据此提示已转人工。
+    support_ticket_id: str | None = None
 
 # ===========================================================================
 # 实时业务事实接入：BusinessFactNeed / BusinessFactResult
@@ -318,28 +321,28 @@ class ChatResponse(BaseModel):
 class BusinessFactNeed(BaseModel):
     """工具规划层输出：描述本轮需要什么实时业务事实。
 
-    司机域取值：
-    - driver_activity: 活动完成度（我在XX活动达标了吗？还差多少？）
-    - driver_order: 今日/本周单量
-    - driver_qualification: 活动资格（我能不能参加XX活动？）
-    - driver_refund: 退款进度/状态（我的退款到账了吗、最近退款状态）
-    - driver_coupon: 卡券状态（还有几张未使用、已核销记录）
-    - driver_verification: 核销记录（这张卡券的核销记录）
-    - driver_income: 收入统计（本月收入、卡券占比）
+    买家域取值：
+    - buyer_promotion: 活动完成度（我在XX活动达标了吗？还差多少？）
+    - buyer_order_stats: 今日/本周单量
+    - buyer_qualification: 活动资格（我能不能参加XX活动？）
+    - buyer_refund: 退款进度/状态（我的退款到账了吗、最近退款状态）
+    - buyer_orders: 订单状态（还有几张未使用、已签收记录）
+    - buyer_logistics: 签收记录（这张订单的签收记录）
+    - buyer_payment: 消费统计（本月消费、订单占比）
     - unknown: 不需要实时事实，走 RAG 链
     """
     kind: Literal[
-        "driver_activity", "driver_order", "driver_qualification",
-        "driver_refund", "driver_coupon", "driver_verification", "driver_income",
+        "buyer_promotion", "buyer_order_stats", "buyer_qualification",
+        "buyer_refund", "buyer_orders", "buyer_logistics", "buyer_payment",
         "unknown",
     ]
     requires_realtime: bool
     # 已抽取参数（planning.py 用正则/关键词识别后填入）
     activity_id: str | None = None
     time_range: str | None = None  # 今日/本周/本月 等
-    # 退款/卡券类的额外参数
-    order_id: str | None = None  # 订单号（退款进度查询用）
-    coupon_id: str | None = None  # 卡券号（核销/状态查询用）
+    # 退款/订单类的额外参数
+    after_sale_id: str | None = None  # 订单号（退款进度查询用）
+    order_id: str | None = None  # 订单号（签收/状态查询用）
     reason: str = ""
 
 
@@ -348,8 +351,8 @@ class BusinessFactResult(BaseModel):
 
     found=False 三态（三道安全闸直接映射）：
     - 缺参数 → summary 解释缺什么
-    - user_matched=False → 越权，事实不属于当前司机
-    - source=driver_service / source=self → driver_service 查不到
+    - user_matched=False → 越权，事实不属于当前买家
+    - source=buyer_service / source=self → buyer_service 查不到
 
     found=True → summary 是可直接回答用户的摘要（三态：达标 / 未达标 / 数据缺失）
     """
@@ -454,7 +457,7 @@ class ToolCallRecord(BaseModel):
 # ===========================================================================
 
 class ClarificationCandidate(BaseModel):
-    """候选值（如司机正在参加的活动），只能来自后端校验过的运行时上下文。"""
+    """候选值（如买家正在参加的活动），只能来自后端校验过的运行时上下文。"""
     value: str
     label: str
     hint: str = ""
@@ -471,7 +474,7 @@ class ClarificationPlan(BaseModel):
     """LLM 输出的澄清规划草案。
 
     模型负责理解话术、抽取字段、提出澄清问题；后端仍用 ToolSpec 和
-    当前司机身份做硬校验，missing_required 以后端重算结果为准。
+    当前买家身份做硬校验，missing_required 以后端重算结果为准。
     """
     intent: Intent
     tool_name: str | None = None
@@ -702,7 +705,7 @@ class HookCompletion(BaseModel):
 
 
 # ===========================================================================
-# 司机域 MCP 目录契约：多团队协作时，工具边界有标准位置。
+# 买家域 MCP 目录契约：多团队协作时，工具边界有标准位置。
 # 每个工具挂 resource_uri 指向独立的边界文档，prompt_id 指向统一的口径模板。
 # ===========================================================================
 
@@ -808,15 +811,15 @@ class PlannerTrace(BaseModel):
 
 # ===========================================================================
 # 高风险动作边界契约：HighRiskAssessment 只做资格判断，不执行写动作。
-# 司机域：退款/补偿类诉求必须先判断资格，明确列出被禁止的写动作。
+# 买家域：退款/补偿类诉求必须先判断资格，明确列出被禁止的写动作。
 # ===========================================================================
 
 class HighRiskAssessment(BaseModel):
     """高风险售后动作的资格评估结果。"""
     action_type: Literal["refund", "compensation", "unknown"]
-    # 司机域用 coupon_id（卡券号）或 order_id（退款订单号）
-    coupon_id: str | None = None
+    # 买家域用 order_id（订单号）或 after_sale_id（退款订单号）
     order_id: str | None = None
+    after_sale_id: str | None = None
     eligibility_status: Literal[
         "eligible_for_application", "not_eligible", "needs_clarification", "blocked"
     ]
@@ -828,10 +831,26 @@ class HighRiskAssessment(BaseModel):
     # 明确列出本轮被禁止的写动作，调试台和审计直接可见。
     blocked_write_actions: list[str] = Field(default_factory=list)
 
+    # ── 品类分叉后的可解释字段（旧调用方不传也能正常构造，全部有默认值）──
+    # 商品品类：virtual=权益卡 / physical=实物商品 / unknown=无法识别（走通用规则）。
+    category: str | None = None
+    # 权益卡核销状态：redeemed / unredeemed / unknown；实物商品为 not_applicable。
+    redeem_status: str | None = None
+    # 退款原因码（稳定枚举，见 config/after_sale_rules.py 的 REASON_CODE_TEXT）。
+    reason_code: str | None = None
+    # 运费区域：free（江浙沪包邮）/ remote（偏远）/ standard（其余）/ virtual / unknown。
+    freight_region: str | None = None
+    # 运费金额与「本次是否可退运费」：实物退款默认不退运费，商家责任场景才可退。
+    freight_amount: float = 0.0
+    freight_refundable: bool = False
+    # 退款金额拆分：商品金额 + 可退运费 = 可退总额（不可退场景下 refund_amount 为 0）。
+    product_amount: float = 0.0
+    refund_amount: float = 0.0
+
 
 # ===========================================================================
 # 新增契约：评测回归 + 反馈归因回填。
-# 字段口径按司机域（session / coupon / refund）来。
+# 字段口径按买家域（session / order / refund）来。
 # ===========================================================================
 
 class EvalRunRequest(BaseModel):
@@ -867,12 +886,12 @@ class FailureAttribution(BaseModel):
 
 
 class FeedbackRequest(BaseModel):
-    """司机反馈提交：可绑定已有评测用例，便于把事故回填成回归 case。"""
+    """买家反馈提交：可绑定已有评测用例，便于把事故回填成回归 case。"""
     session_id: str = Field(..., description="发生反馈的会话 ID")
     case_id: str | None = Field(default=None, description="可绑定已有评测用例")
     rating: Literal["negative", "neutral", "positive"] = "negative"
     user_comment: str = ""
-    runtime_user_id: str | None = Field(default=None, description="反馈的司机 ID（可选）")
+    runtime_user_id: str | None = Field(default=None, description="反馈的买家 ID（可选）")
 
 
 class FeedbackRecord(BaseModel):

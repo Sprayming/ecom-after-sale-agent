@@ -11,7 +11,7 @@ CREATE TABLE IF NOT EXISTS knowledge_bases (
     kb_id         TEXT PRIMARY KEY,
     name          TEXT NOT NULL,
     domain        TEXT NOT NULL,
-    allowed_roles TEXT NOT NULL DEFAULT '["driver","agent","admin"]',  -- JSON 数组
+    allowed_roles TEXT NOT NULL DEFAULT '["buyer","support","operator","supervisor","tester"]',  -- JSON 数组
     created_at    TEXT NOT NULL
 );
 
@@ -19,7 +19,7 @@ CREATE TABLE IF NOT EXISTS knowledge_bases (
 CREATE TABLE IF NOT EXISTS documents (
     doc_id      TEXT PRIMARY KEY,
     kb_id       TEXT NOT NULL REFERENCES knowledge_bases(kb_id),
-    source_path TEXT NOT NULL UNIQUE,   -- 如 coupon-refund.md，sync 时按它定位
+    source_path TEXT NOT NULL UNIQUE,   -- 如 order-refund.md，sync 时按它定位
     title       TEXT NOT NULL,
     created_at  TEXT NOT NULL,
     updated_at  TEXT NOT NULL
@@ -27,7 +27,7 @@ CREATE TABLE IF NOT EXISTS documents (
 
 -- 文档版本：md 全文快照。每次编辑产生新版本行，旧版本永不覆盖（审核流 + 不可变发布的基础）。
 -- status: draft（草稿）/ submitted（待审核）/ approved（审核通过待发布）/ published（已发布）/ archived（归档过期）
--- audience: driver（司机可见）/ internal（仅内部角色，FR-9）
+-- audience: buyer（买家可见）/ internal（仅内部角色，FR-9）
 CREATE TABLE IF NOT EXISTS doc_versions (
     version_id      TEXT PRIMARY KEY,
     doc_id          TEXT NOT NULL REFERENCES documents(doc_id),
@@ -35,7 +35,7 @@ CREATE TABLE IF NOT EXISTS doc_versions (
     content_md      TEXT NOT NULL,               -- md 全文快照
     content_hash    TEXT NOT NULL,               -- sha256(content_md)，sync diff 与快照校验用
     status          TEXT NOT NULL DEFAULT 'draft',
-    audience        TEXT NOT NULL DEFAULT 'driver',
+    audience        TEXT NOT NULL DEFAULT 'buyer',
     effective_from  TEXT,                        -- 生效起点（ISO），NULL 表示发布即生效
     effective_to    TEXT,                        -- 生效终点（ISO），NULL 表示长期有效；注意：本期不按它硬过滤——
                                                  -- historical/过期内容沿用 L14 方案Y（宽进+reranker 软降权，见 spec FR-7），
@@ -66,7 +66,7 @@ CREATE TABLE IF NOT EXISTS releases (
     status         TEXT NOT NULL DEFAULT 'candidate'
                        CHECK (status IN ('candidate','stable','rolled_back')),
     gray_whitelist TEXT NOT NULL DEFAULT '[]',   -- JSON 数组：命中即走 candidate
-    gray_percent   INTEGER NOT NULL DEFAULT 0   -- 0-100，按 driver_id 哈希截桶
+    gray_percent   INTEGER NOT NULL DEFAULT 0   -- 0-100，按 buyer_id 哈希截桶
                        CHECK (gray_percent BETWEEN 0 AND 100),
     created_by     TEXT NOT NULL DEFAULT 'admin',
     created_at     TEXT NOT NULL,
@@ -87,7 +87,7 @@ CREATE TABLE IF NOT EXISTS release_items (
 -- action 取值不在 DB 层强约束（平台演进会新增事件类型），由应用层常量保证口径。
 CREATE TABLE IF NOT EXISTS audit_log (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
-    actor       TEXT NOT NULL,                   -- 操作人/触发身份（driver_id 或 admin 账号）
+    actor       TEXT NOT NULL,                   -- 操作人/触发身份（buyer_id 或 admin 账号）
     action      TEXT NOT NULL,                   -- 如 review.reject / release.publish / rbac.denied / gate.blocked
     target_type TEXT NOT NULL DEFAULT '',        -- document / version / release / query
     target_id   TEXT NOT NULL DEFAULT '',
@@ -104,12 +104,13 @@ CREATE INDEX IF NOT EXISTS idx_audit_log_target ON audit_log(target_type, target
 CREATE INDEX IF NOT EXISTS idx_audit_log_created ON audit_log(created_at);
 
 -- 内部员工账号（方案 A）：后台登录身份，角色决定可执行的操作。
--- role: viewer（只读）/ editor（改草稿、提交审核）/ reviewer（审核）/ publisher（发布、灰度、回滚）
+-- role: buyer（买家，仅运行时提问，进不了后台）/ support（客服，知识库问答 + 工单）/
+--       operator（运营，退款审批）/ supervisor（主管，全权限）/ tester（测试，全权限）
 CREATE TABLE IF NOT EXISTS users (
     user_id      TEXT PRIMARY KEY,
     username     TEXT NOT NULL UNIQUE,
     display_name TEXT NOT NULL DEFAULT '',
-    role         TEXT NOT NULL CHECK (role IN ('viewer','editor','reviewer','publisher')),
+    role         TEXT NOT NULL CHECK (role IN ('buyer','support','operator','supervisor','tester')),
     password_hash TEXT NOT NULL,                  -- pbkdf2_sha256$迭代次数$盐$摘要，绝不存明文
     status       TEXT NOT NULL DEFAULT 'active',  -- active / disabled
     created_at   TEXT NOT NULL
@@ -139,3 +140,41 @@ CREATE TABLE IF NOT EXISTS approval_results (
     updated_at  TEXT NOT NULL,
     PRIMARY KEY (thread_id, approval_id)
 );
+
+-- 退款审批待办：图在 pause 节点挂起时写一行，运营/主管/测试在后台「退款审批」页处理。
+-- status: pending（待审批）/ approved（通过）/ rejected（驳回）/ cancelled（作废）
+CREATE TABLE IF NOT EXISTS refund_approval_requests (
+    approval_id        TEXT PRIMARY KEY,
+    thread_id          TEXT NOT NULL,
+    session_id         TEXT NOT NULL DEFAULT '',
+    order_id           TEXT NOT NULL DEFAULT '',   -- 订单号（买家下单时的 ORD-xxx）
+    after_sale_id      TEXT NOT NULL DEFAULT '',   -- 售后单号（申请退款时生成的 AS-xxx）
+    order_status       TEXT NOT NULL DEFAULT '',
+    buyer_id           TEXT NOT NULL DEFAULT '',
+    buyer_name         TEXT NOT NULL DEFAULT '',
+    eligibility_status TEXT NOT NULL DEFAULT '',
+    reasons            TEXT NOT NULL DEFAULT '[]',   -- JSON 数组：资格判断理由
+    status             TEXT NOT NULL DEFAULT 'pending',
+    approver           TEXT NOT NULL DEFAULT '',
+    comment            TEXT NOT NULL DEFAULT '',
+    created_at         TEXT NOT NULL,
+    decided_at         TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_refund_approval_status ON refund_approval_requests(status, created_at);
+
+-- 买家报障/投诉工单：买家在运行时提交，落到客服账号处理。
+-- status: open（待处理）/ processing（处理中）/ resolved（已解决）
+CREATE TABLE IF NOT EXISTS support_tickets (
+    ticket_id   TEXT PRIMARY KEY,
+    session_id  TEXT NOT NULL DEFAULT '',
+    buyer_id   TEXT NOT NULL DEFAULT '',
+    buyer_name TEXT NOT NULL DEFAULT '',
+    category    TEXT NOT NULL DEFAULT 'system_issue',
+    content     TEXT NOT NULL,
+    status      TEXT NOT NULL DEFAULT 'open',
+    assignee    TEXT NOT NULL DEFAULT '',
+    reply       TEXT NOT NULL DEFAULT '',
+    created_at  TEXT NOT NULL,
+    updated_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_support_tickets_status ON support_tickets(status, created_at);

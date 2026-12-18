@@ -88,7 +88,7 @@ def insert_version(
     content_md: str,
     content_hash: str,
     status: str = "draft",
-    audience: str = "driver",
+    audience: str = "buyer",
     change_note: str = "",
     created_by: str = "system",
     effective_from: str | None = None,

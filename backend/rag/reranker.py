@@ -1,4 +1,4 @@
-"""卡券版 reranker 重排。
+"""订单版 reranker 重排。
 
 主线：召回负责「宽」，重排负责「精」。
 - 默认模式：本地轻量规则模拟 reranker 的排序信号（本质就是加减分），零网络延迟；
@@ -31,11 +31,11 @@ from rag.query_rewrite import normalize_query
 
 # 轻量重排规则的加减分权重。
 # 时效类权重：current +0.22 / expired -0.25 / promotion +0.12 / 结算页 +0.08 / 非活动 -0.08；
-# 卡券业务沿用同一量级：单项不超过 0.25，
+# 订单业务沿用同一量级：单项不超过 0.25，
 # 保证「重排是微调向量排序」，而不是把初召回的分完全推翻。
 REASON_WEIGHTS: dict[str, float] = {
     "现行有效规则加权": 0.22,
-    "历史卡券降权": -0.25,
+    "历史订单降权": -0.25,
     "用户明确问历史，历史片段加权": 0.15,
     "投诉规则优先": 0.12,
     "退款条件匹配": 0.08,
@@ -57,7 +57,9 @@ def explain_rerank_reasons(query: str, hit: KnowledgeHit, asks_for_history: bool
     reasons: list[str] = []
 
     # ① 现行规则信号：用户明确问「当前」时，active 片段该被顶上来。
-    if hit.chunk.effective_status == "active" and "当前" in query_text:
+    # 但用户明确问历史时不再给现行规则加权——promotion 场景的改写给所有活动问题都补
+    # "当前有效/现行规则"，照加 +0.22 会把历史片段重新压下去（AC-6②）。
+    if hit.chunk.effective_status == "active" and "当前" in query_text and not asks_for_history:
         reasons.append("现行有效规则加权")
 
     # ② 历史片段信号（ 方案 Y 的核心）：用户没问历史才降权；明确问了要正向加权，
@@ -67,7 +69,7 @@ def explain_rerank_reasons(query: str, hit: KnowledgeHit, asks_for_history: bool
         if asks_for_history:
             reasons.append("用户明确问历史，历史片段加权")
         else:
-            reasons.append("历史卡券降权")
+            reasons.append("历史订单降权")
 
     # ③ 业务主题对齐：投诉问题里，topic=complaint 的片段优先。
     matched_complaint_term = any(term in query_text for term in COMPLAINT_TERMS)
@@ -75,7 +77,7 @@ def explain_rerank_reasons(query: str, hit: KnowledgeHit, asks_for_history: bool
         reasons.append("投诉规则优先")
 
     # ④ 精确片段加权：问「能不能退」时，退款条件 chunk 最该排第一。
-    if hit.chunk.chunk_id == "coupon-refund-eligibility" and any(
+    if hit.chunk.chunk_id == "order-refund-eligibility" and any(
         term in query_text for term in ["可以退款", "想退", "白买"]
     ):
         reasons.append("退款条件匹配")

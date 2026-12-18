@@ -1,6 +1,6 @@
 #!/bin/bash
-# 司机卡券 AI 审批助手：macOS 一键启动
-# 端口：Agent 后端 8000 / Mock 司机域 8082 / 调试前端 5173
+# 买家订单 AI 审批助手：macOS 一键启动
+# 端口：Agent 后端 8000 / Mock 买家域 8082 / 调试前端 5173
 # 注意：8000 和 5173 端口若被其他项目占用，
 #       切换前先执行 ./stop-mac.sh 释放端口
 set -u
@@ -17,13 +17,13 @@ port_up() { lsof -ti "tcp:$1" >/dev/null 2>&1; }
 
 [ -x "$PY" ] || { echo "缺少 .venv，先建环境：uv venv --python 3.13 .venv && uv pip install -r backend/requirements.txt"; exit 1; }
 
-echo "==> 1/3 Mock 司机域微服务 (8082)"
+echo "==> 1/3 Mock 买家域微服务 (8082)"
 if port_up 8082; then
   echo "    已在运行"
 else
   cd "$ROOT/backend" || exit 1
-  "$PY" -m uvicorn driver_service_mock:app --host 127.0.0.1 --port 8082 > "$LOG/driver-mock.log" 2>&1 &
-  echo "    启动中，日志 $LOG/driver-mock.log"
+  "$PY" -m uvicorn buyer_service_mock:app --host 127.0.0.1 --port 8082 > "$LOG/buyer-mock.log" 2>&1 &
+  echo "    启动中，日志 $LOG/buyer-mock.log"
 fi
 
 echo "==> 2/3 Agent 审批后端 (8000)"
@@ -31,8 +31,8 @@ if port_up 8000; then
   echo "    已在运行"
 else
   cd "$ROOT/backend" || exit 1
-  "$PY" main.py > "$LOG/driver-agent.log" 2>&1 &
-  echo "    启动中，日志 $LOG/driver-agent.log"
+  "$PY" main.py > "$LOG/buyer-agent.log" 2>&1 &
+  echo "    启动中，日志 $LOG/buyer-agent.log"
 fi
 
 echo "==> 3/3 审批对话台前端 (5173)"
@@ -40,8 +40,8 @@ if port_up 5173; then
   echo "    已在运行"
 else
   cd "$ROOT/frontend" || exit 1
-  npm run dev > "$LOG/driver-frontend.log" 2>&1 &
-  echo "    启动中，日志 $LOG/driver-frontend.log"
+  npm run dev > "$LOG/buyer-frontend.log" 2>&1 &
+  echo "    启动中，日志 $LOG/buyer-frontend.log"
 fi
 
 sleep 3
@@ -49,4 +49,4 @@ echo
 echo "审批对话台：http://localhost:5173"
 echo "Agent 后端：http://localhost:8000/docs"
 echo "Mock 服务： http://localhost:8082/docs"
-echo "管理后台账号：admin / demo123456（publisher）"
+echo "管理后台账号：supervisor / demo123456（主管，全权限）；另有 tester / operator / support / buyer"

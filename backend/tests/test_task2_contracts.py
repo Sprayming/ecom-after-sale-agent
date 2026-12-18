@@ -16,14 +16,14 @@ from config import settings
 from config.settings import env_flag_enabled
 
 
-def test_tr2_1_legacy_request_defaults_to_driver():
-    # 旧前端请求体不带 runtime_role：必须构造成功（不 422）且按 driver 处理。
+def test_tr2_1_legacy_request_defaults_to_buyer():
+    # 旧前端请求体不带 runtime_role：必须构造成功（不 422）且按 buyer 处理。
     request = ChatRequest(
         session_id="s-1",
-        runtime_user_id="driver-1001",
-        user_message="卡券还没用能退吗",
+        runtime_user_id="buyer-1001",
+        user_message="订单还没用能退吗",
     )
-    assert request.runtime_role == "driver"
+    assert request.runtime_role == "buyer"
     assert request.debug is True
 
 
@@ -38,7 +38,7 @@ def test_tr2_1_knowledge_chunk_new_fields_have_defaults():
         text="body",
     )
     assert chunk.kb_id == ""
-    assert chunk.audience == "driver"
+    assert chunk.audience == "buyer"
     assert chunk.policy_codes == []
     assert chunk.product_names == []
     assert chunk.effective_from is None
@@ -80,7 +80,7 @@ def test_tr2_2_admin_contract_models_smoke():
     assert route.channel == "candidate"
     view = DocVersionView(
         version_id="v1", doc_id="d1", version_no=1, title="t", source_path="x.md",
-        kb_id="kb", status="draft", audience="driver", content_hash="h",
+        kb_id="kb", status="draft", audience="buyer", content_hash="h",
         created_at="now", status_updated_at="now",
     )
     assert view.content_md is None

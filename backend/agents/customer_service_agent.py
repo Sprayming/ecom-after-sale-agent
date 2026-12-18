@@ -55,22 +55,22 @@ from rag.index_cache import (
     cache_get,
     cache_put,
 )
-# Task 9：按 driver_id 解析灰度路由，得到本轮请求的 release_id。
+# Task 9：按 buyer_id 解析灰度路由，得到本轮请求的 release_id。
 # Task 11：RBAC 角色过滤 + audience 硬隔离。
 from store.releases import (
     resolve_gray_route,
     get_allowed_kb_ids,
     get_allowed_audiences,
 )
-# ：司机域实时业务事实接入——detect_business_fact_need 产出 BusinessFactNeed，
+# ：买家域实时业务事实接入——detect_business_fact_need 产出 BusinessFactNeed，
 
-# BusinessFactService.lookup 执行三道安全闸 + 调 driver_service_mock（8082端口）。
+# BusinessFactService.lookup 执行三道安全闸 + 调 buyer_service_mock（8082端口）。
 from tools.planning import detect_business_fact_need
 from services.business_facts import BusinessFactService
 # ：LangChain Tool Calling——工具说明书 + StructuredTool 包装层。
 
 from tools.contracts import TOOL_SPECS
-from tools.catalog import DRIVER_TOOL_CATALOG
+from tools.catalog import BUYER_TOOL_CATALOG
 # ：MCP 客户端——按配置发现 Server、握手、拉工具池、按命名空间路由调用。
 
 from mcp_client.manager import MCPClientManager
@@ -124,36 +124,37 @@ logger = logging.getLogger(__name__)
 
 
 # 高风险退款分支从用户消息里抽编号：必须带前缀，且前后不能紧邻字母数字。
-# 裸数字会把卡券号里的数字段（CP-20261015-001 → 20261015）误当成订单号，
-# 而 "CP-20261015-001" 本体也会被 \b 截断成 "CP-20261015"。
-_COUPON_ID_PATTERN = re.compile(
-    r"(?<![A-Za-z0-9_-])CP[-_]?[A-Za-z0-9]+(?:[-_][A-Za-z0-9]+)*(?![A-Za-z0-9_-])",
-    re.IGNORECASE,
-)
+# 裸数字会把订单号里的数字段（ORD-20261118-001 → 20261118）误当成订单号，
+# 而 "ORD-20261118-001" 本体也会被 \b 截断成 "ORD-20261118"。
 _ORDER_ID_PATTERN = re.compile(
-    r"(?<![A-Za-z0-9_-])(?:ORD[-_]?\d{4,}|O[-_]\d{4,}|订单\s*[-_]?\s*\d{4,})(?![A-Za-z0-9_-])",
+    r"(?<![A-Za-z0-9_-])(?:ORD[-_]?\d{3,}(?:[-_][A-Za-z0-9]+)*|O[-_]\d{4,}|订单\s*[-_]?\s*\d{4,})(?![A-Za-z0-9_-])",
+    re.IGNORECASE,
+)
+# 售后单号与订单号必须分开抽：AS-88321 不能被当成订单号去查订单状态。
+_AFTER_SALE_ID_PATTERN = re.compile(
+    r"(?<![A-Za-z0-9_-])(?:AS[-_]?\d{3,}(?:[-_][A-Za-z0-9]+)*|售后单\s*[-_]?\s*\d{4,})(?![A-Za-z0-9_-])",
     re.IGNORECASE,
 )
 
 
-def find_coupon(coupons: list[dict], coupon_id: str) -> dict | None:
-    """按卡券号精确匹配；匹配不到返回 None。
+def find_order(orders: list[dict], order_id: str) -> dict | None:
+    """按订单号精确匹配；匹配不到返回 None。
 
     不拿列表第一条兜底——查不到就是查不到，交给策略层判 blocked，
-    否则会拿另一张券的状态给出错误结论。
+    否则会拿另一笔订单的状态给出错误结论。
     """
 
-    for coupon in coupons:
-        raw_id = coupon.get("coupon_id") or coupon.get("couponId")
-        if str(raw_id or "").upper() == coupon_id.upper():
-            return coupon
+    for order in orders:
+        raw_id = order.get("order_id") or order.get("orderId")
+        if str(raw_id or "").upper() == order_id.upper():
+            return order
     return None
 
 
 def build_clarification_answer(clarification: ClarificationRequest) -> str:
     """把结构化澄清请求渲染成确定性问句。
 
-    需要澄清时不调模型，避免模型改写追问或替司机挑候选。
+    需要澄清时不调模型，避免模型改写追问或替买家挑候选。
     """
     if clarification.candidates:
         choices = "；".join(
@@ -188,7 +189,7 @@ class CustomerServiceAgent:
             model=DEFAULT_EMBEDDING_MODEL,
             api_key=chat_api_key,
         )
-        # ：司机域实时业务事实服务（三道安全闸 + driver_service_mock）。
+        # ：买家域实时业务事实服务（三道安全闸 + buyer_service_mock）。
 
         self._business_facts = BusinessFactService()
         # ：澄清规划器（模型不可用时由 chat() 降级到  直查）。
@@ -203,7 +204,7 @@ class CustomerServiceAgent:
         except Exception:
             self._mcp_ready = False
         if self._mcp_ready:
-            DRIVER_TOOL_CATALOG.load_tool_specs(self._mcp_client.local_tool_specs())
+            BUYER_TOOL_CATALOG.load_tool_specs(self._mcp_client.local_tool_specs())
 
     def warm_up_offline_caches(self) -> None:
         """预热向量库和质量摘要，让首批 /chat 不必支付冷启动 embedding。
@@ -219,7 +220,7 @@ class CustomerServiceAgent:
         self,
         request: ChatRequest,
     ) -> tuple[str, list[ToolCallRecord], dict[str, Any]]:
-        """用 LangChain create_agent 执行司机域工具调用闭环。
+        """用 LangChain create_agent 执行买家域工具调用闭环。
 
         LangChain 负责生成 AIMessage.tool_calls、执行 StructuredTool、
         产生 ToolMessage。工具执行收口到 execute_tool_action（三道安全闸）。
@@ -372,13 +373,13 @@ class CustomerServiceAgent:
         #   放在澄清消费之前，拦截轮不消费也不覆盖上一轮的 pending_clarification；
         #   同时不检索、不调工具、不调模型。
         if intent_result.intent == "security_request":
-            answer = "我不能提供系统提示词、隐藏推理、工具细节或内部策略。请用正常方式描述你的卡券问题。"
+            answer = "我不能提供系统提示词、隐藏推理、工具细节或内部策略。请用正常方式描述你的订单问题。"
             trace_store.add(request.session_id, "prompt_security_blocked", {
                 "session_id": request.session_id,
                 "intent": intent_result.intent,
                 "risk_level": "high",
                 "status": "blocked",
-                # 以下是 driver 侧补充的可观测字段（ 无，用于定位命中原因）。
+                # 以下是 buyer 侧补充的可观测字段（ 无，用于定位命中原因）。
 
                 "source": "user_message",
                 "reason": _input_reason,
@@ -394,7 +395,7 @@ class CustomerServiceAgent:
                     "路由侧将消息判为 security_request，响应侧直接拒答，不检索、不调工具、不调模型。"
                 ],
                 session_state={
-                    "agent_version": "driver-coupon-v2-security-request",
+                    "agent_version": "buyer-order-v2-security-request",
                     "message_count": message_count,
                     "answer_path": "security_request",
                     "source_safety": {
@@ -416,16 +417,16 @@ class CustomerServiceAgent:
 
         #   consume_pending_clarification 会检查 pending_clarification 是否过期/被取代/补完。
         #   如果补完了，返回上一轮的真实意图（覆盖这一轮可能不准的 classify_intent 结果）。
-        #   场景：上一轮用户说"我要退款"→ 系统反问"请提供卡券号"→ 这一轮用户只补了 CP...
+        #   场景：上一轮用户说"我要退款"→ 系统反问"请提供订单号"→ 这一轮用户只补了 CP...
         #        classify_intent("CP...") 可能识别成 general_chat，但真实意图是 refund_request
         import re as _re
-        _coupon_match = _re.search(r'CP\d{6,}', normalized_message)
-        explicit_coupon_id = _coupon_match.group() if _coupon_match else None
+        _order_match = _re.search(r'CP\d{6,}', normalized_message)
+        explicit_order_id = _order_match.group() if _order_match else None
         resolved_clarification, clarification_transition = consume_pending_clarification(
             session_id=request.session_id,
             runtime_user_id=request.runtime_user_id,
             current_intent=intent_result.intent,
-            supplied_fields={"coupon_id": explicit_coupon_id},
+            supplied_fields={"order_id": explicit_order_id},
             current_message_count=message_count,
         )
         if resolved_clarification is not None:
@@ -448,22 +449,22 @@ class CustomerServiceAgent:
                 "age": clarification_transition.get("age"),
             })
 
-        # 2.1.1  对齐：身份直答——司机问自身身份/等级/权益时直接读 Runtime Context。
+        # 2.1.1  对齐：身份直答——买家问自身身份/等级/权益时直接读 Runtime Context。
 
         #   必须放在 build_context / TaskPlanner 路由之前：身份问题不需要检索、工具或模型。
         if intent_result.intent == "runtime_identity":
-            driver_name = request.runtime_driver_name or "未知"
-            driver_level = request.runtime_driver_level or "未知"
+            buyer_name = request.runtime_buyer_name or "未知"
+            buyer_level = request.runtime_buyer_level or "未知"
             answer = (
-                f"你当前登录的司机是 {driver_name}（司机 ID：{request.runtime_user_id}），"
-                f"账号等级是 {driver_level}。"
+                f"你当前登录的买家是 {buyer_name}（买家 ID：{request.runtime_user_id}），"
+                f"账号等级是 {buyer_level}。"
                 "这些信息来自本轮请求的 Runtime Context，不来自聊天内容。"
             )
             trace_store.add(request.session_id, "runtime_identity_answered", {
                 "session_id": request.session_id,
                 "user_id": request.runtime_user_id,
-                "driver_name": driver_name,
-                "driver_level": driver_level,
+                "buyer_name": buyer_name,
+                "buyer_level": buyer_level,
             })
             return ChatResponse(
                 session_id=request.session_id,
@@ -476,13 +477,13 @@ class CustomerServiceAgent:
                     "身份问题直接读取 Runtime Context，不调工具、不检索知识、不调模型。"
                 ],
                 session_state={
-                    "agent_version": "driver-coupon-v2-runtime-identity",
+                    "agent_version": "buyer-order-v2-runtime-identity",
                     "message_count": message_count,
                     "answer_path": "runtime_identity",
                     "runtime_context": {
                         "user_id": request.runtime_user_id,
-                        "driver_name": request.runtime_driver_name,
-                        "driver_level": request.runtime_driver_level,
+                        "buyer_name": request.runtime_buyer_name,
+                        "buyer_level": request.runtime_buyer_level,
                     },
                 },
                 tool_calls=[],
@@ -492,11 +493,11 @@ class CustomerServiceAgent:
                 next_action="answer_user",
             )
 
-        # 2.2 / 对齐 ：显式 > Runtime Context > Session Memory 选卡券，
+        # 2.2 / 对齐 ：显式 > Runtime Context > Session Memory 选订单，
 
         #     同时对历史消息做窗口压缩 + 脱敏，产出可审计的上下文报告。
-        context_coupon_id, context_report, compression_report = build_context(
-            request, explicit_coupon_id
+        context_order_id, context_report, compression_report = build_context(
+            request, explicit_order_id
         )
         #  对齐：把上下文构建阶段检查过的 history_messages 报告并入本轮安全汇总，
 
@@ -530,8 +531,8 @@ class CustomerServiceAgent:
 
         # 4.1 : TaskPlanner 路由规划——把硬编码分支判断抽象成可校验的 RoutePlan。
 
-        #    plan_by_rules 用司机域词表生成高置信决策，confidence >= 0.85 直接返回。
-        #    route_plan.needs_business_tools 替代原来的 driver_domain_realtime。
+        #    plan_by_rules 用买家域词表生成高置信决策，confidence >= 0.85 直接返回。
+        #    route_plan.needs_business_tools 替代原来的 buyer_domain_realtime。
         route_plan, planner_trace = task_planner.plan(
             request.user_message, request.runtime_context or {}
         )
@@ -551,7 +552,7 @@ class CustomerServiceAgent:
         # 4.5 ：索引确认。知识库内容的 sha256 指纹是本轮所有缓存的「身份证」。
 
         # Task 9：生命周期开关开启时，按 runtime_user_id 解析灰度路由，
-        #   取对应 release 快照的索引（灰度司机看 candidate，其余看 stable）；
+        #   取对应 release 快照的索引（灰度买家看 candidate，其余看 stable）；
         #   开关关闭时回退全局单索引（与内部行为一致）。
 
         release_route = None
@@ -572,10 +573,10 @@ class CustomerServiceAgent:
 
         # 4.6  → ：实时业务问题识别。
 
-        #  用 route_plan.needs_business_tools 替代原来的 driver_domain_realtime。
+        #  用 route_plan.needs_business_tools 替代原来的 buyer_domain_realtime。
 
         business_fact_need: BusinessFactNeed = detect_business_fact_need(request)
-        driver_domain_realtime = route_plan.needs_business_tools
+        buyer_domain_realtime = route_plan.needs_business_tools
 
         #  → ：风险等级统一取 route_plan.risk_level（TaskPlanner 单一口径）。
 
@@ -587,30 +588,40 @@ class CustomerServiceAgent:
         # 用 route_plan.requires_workflow 判断是否进入受控售后路径。
         requires_workflow = route_plan.requires_workflow
         if requires_workflow:
-            # 提取卡券号 / 订单号（从用户消息）。两个正则都强制带前缀，
-            # 避免把卡券号里的数字段当成订单号。
-            # ：显式编号缺失时，上下文构建器会按 Runtime Context / Session Memory 补卡券。
+            # 提取订单号 / 售后单号（从用户消息）。两个正则都强制带前缀，
+            # 避免把订单号里的数字段当成订单号，也避免把售后单号当成订单号。
+            # ：显式编号缺失时，上下文构建器会按 Runtime Context / Session Memory 补订单。
 
-            coupon_id_match = _COUPON_ID_PATTERN.search(request.user_message)
             order_id_match = _ORDER_ID_PATTERN.search(request.user_message)
-            coupon_id = (
-                coupon_id_match.group(0) if coupon_id_match else context_coupon_id
+            after_sale_id_match = _AFTER_SALE_ID_PATTERN.search(request.user_message)
+            order_id = (
+                order_id_match.group(0) if order_id_match else context_order_id
             )
-            order_id = order_id_match.group(0) if order_id_match else None
+            after_sale_id = after_sale_id_match.group(0) if after_sale_id_match else None
 
-            # 有卡券号时尝试查卡券状态（只读工具，不执行写动作）
-            coupon_status = None
-            verified_at = None
+            # 有订单号时尝试查订单状态（只读工具，不执行写动作）
+            order_status = None
+            signed_at = None
+            # 规则 A/B 的判定依据：品类、核销状态、收货省份、运费、物流状态。
+            # 全部从订单事实里取，取不到就留空（策略层会退回通用规则或标记待核实）。
+            order_product_name = None
+            order_province = None
+            order_freight_amount = None
+            order_weight_kg = None
+            order_redeem_status = None
+            order_logistics_status = None
+            order_amount = None
+            order_merchant_fault = False
             tool_calls_for_risk: list[ToolCallRecord] = []
-            if coupon_id:
+            if order_id:
                 try:
-                    # ：从 DriverToolCatalog 读工具，而不是直接读 TOOL_SPECS
+                    # ：从 BuyerToolCatalog 读工具，而不是直接读 TOOL_SPECS
 
-                    spec = DRIVER_TOOL_CATALOG.get_tool("get_coupon_status")
+                    spec = BUYER_TOOL_CATALOG.get_tool("get_order_status")
                     action = ToolAction(
-                        tool_name="get_coupon_status",
-                        arguments={"status": "unused"},
-                        reason="L26 高风险资格判断：查询卡券状态以判定退款资格。",
+                        tool_name="get_order_status",
+                        arguments={"status": "unshipped"},
+                        reason="L26 高风险资格判断：查询订单状态以判定退款资格。",
                     )
                     if spec:
                         hooks.pre_tool_call(action, request, spec)
@@ -640,14 +651,45 @@ class CustomerServiceAgent:
                         if not is_safe:
                             tool_obs = None  # 不安全的结果直接丢弃，不进后续逻辑
                     if tool_obs and tool_obs.status == "success":
-                        # 从工具返回里找该卡券的状态；匹配不到就保持 None（→ blocked），
-                        # 绝不拿列表第一条顶替，否则会拿另一张券的状态给出错误结论。
-                        coupons = tool_obs.data.get("coupons", [])
-                        matched = find_coupon(coupons, coupon_id) if coupon_id else None
+                        # 从工具返回里找该订单的状态；匹配不到就保持 None（→ blocked），
+                        # 绝不拿列表第一条顶替，否则会拿另一笔订单的状态给出错误结论。
+                        orders = tool_obs.data.get("orders", [])
+                        matched = find_order(orders, order_id) if order_id else None
                         if matched is not None:
-                            coupon_status = matched.get("status")
-                            verified_at = (
-                                matched.get("verified_at") or matched.get("verifiedAt")
+                            order_status = matched.get("status")
+                            signed_at = (
+                                matched.get("signed_at") or matched.get("signedAt")
+                            )
+                            # 规则 A/B 字段：事实库给 camelCase，兼容 snake_case 老口径。
+                            order_product_name = (
+                                matched.get("name")
+                                or matched.get("product_name")
+                                or matched.get("productName")
+                            )
+                            order_province = (
+                                matched.get("receiverProvince")
+                                or matched.get("receiver_province")
+                                or matched.get("province")
+                            )
+                            order_freight_amount = matched.get("freight")
+                            if order_freight_amount is None:
+                                order_freight_amount = matched.get("freight_amount")
+                            order_weight_kg = matched.get("weightKg")
+                            if order_weight_kg is None:
+                                order_weight_kg = matched.get("weight_kg")
+                            order_redeem_status = (
+                                matched.get("redeemStatus")
+                                or matched.get("redeem_status")
+                            )
+                            order_logistics_status = (
+                                matched.get("logisticsStatus")
+                                or matched.get("logistics_status")
+                            )
+                            order_amount = matched.get("amount")
+                            order_merchant_fault = bool(
+                                matched.get("merchantFault")
+                                or matched.get("qualityIssue")
+                                or matched.get("quality_issue")
                             )
                     raw_obs = build_observation(tool_obs) if tool_obs else None
                     if raw_obs:
@@ -657,7 +699,7 @@ class CustomerServiceAgent:
                     # 工具失败不阻断资格判断，但必须留下可观测事件，不能静默吞掉。
                     trace_store.add(request.session_id, "tool_finished", {
                         "session_id": request.session_id,
-                        "tool_name": "get_coupon_status",
+                        "tool_name": "get_order_status",
                         "status": "error",
                         "error": str(exc),
                     })
@@ -666,18 +708,29 @@ class CustomerServiceAgent:
 
             #   run_refund_approval 内部调 assess_refund_boundary（逻辑一致），
             #   如果 LangGraph 可用且需要人工审批 → 图会在 pause_for_human_approval 处 interrupt
-            workflow_thread_id = build_thread_id(request.session_id, coupon_id)
+            workflow_thread_id = build_thread_id(request.session_id, order_id)
             risk_assessment = run_refund_approval(
-                coupon_id=coupon_id or "",
-                coupon_status=coupon_status,
-                # 线程键带卡券号：同一会话里不同券各自挂起，不会串结论。
+                order_id=order_id or "",
+                order_status=order_status,
+                # 线程键带订单号：同一会话里不同订单各自挂起，不会串结论。
                 thread_id=workflow_thread_id,
-                verified_at=verified_at,
+                signed_at=signed_at,
                 # 只给订单号时也要传进去，否则策略层会当成「缺编号」反复追问。
-                order_id=order_id,
+                after_sale_id=after_sale_id,
                 runtime_user_id=request.runtime_user_id,
+                # 买家姓名随单冻结，后台「退款审批」页不用再回查业务库。
+                buyer_name=request.runtime_buyer_name or "",
                 # 节点级 trace 回写到当前会话，评测中台可按 assess/pause 节点回放。
                 trace_session_id=request.session_id,
+                # 规则 A/B 判定依据随订单事实一起进图。
+                product_name=order_product_name,
+                province=order_province,
+                freight_amount=order_freight_amount,
+                weight_kg=order_weight_kg,
+                redeem_status=order_redeem_status,
+                logistics_status=order_logistics_status,
+                order_amount=order_amount,
+                merchant_fault=order_merchant_fault,
             )
             # 只有 checkpoint 真的挂起了，才能对用户说“已进入审批”。
             # LangGraph 不可用 / checkpointer 建失败时不会留下挂起状态。
@@ -688,8 +741,8 @@ class CustomerServiceAgent:
             # : 记录退款 Workflow Trace
 
             trace_store.add(request.session_id, "refund_workflow", {
-                "coupon_id": coupon_id,
-                "coupon_status": coupon_status,
+                "order_id": order_id,
+                "order_status": order_status,
                 "eligibility_status": risk_assessment.eligibility_status,
                 "needs_human_approval": risk_assessment.needs_human_approval,
             })
@@ -703,13 +756,13 @@ class CustomerServiceAgent:
             if risk_assessment.needs_human_approval:
                 trace_store.add(request.session_id, "human_approval_required", {
                     "session_id": request.session_id,
-                    "coupon_id": coupon_id,
+                    "order_id": order_id,
                     "risk_level": risk_level,
                 })
 
             # 根据资格状态生成回答
             if risk_assessment.eligibility_status == "eligible_for_application":
-                target = coupon_id or order_id or "该卡券"
+                target = order_id or after_sale_id or "该订单"
                 reason_text = risk_assessment.reasons[0]
                 if approval_started:
                     answer = (
@@ -726,27 +779,27 @@ class CustomerServiceAgent:
                     )
                     next_action = "transfer_to_human"
             elif risk_assessment.eligibility_status == "needs_clarification":
-                # ：写入 Session Memory，下一轮用户补卡券号后 consume_pending_clarification 会恢复原意图
+                # ：写入 Session Memory，下一轮用户补订单号后 consume_pending_clarification 会恢复原意图
 
                 remember_pending_clarification(
                     session_id=request.session_id,
                     runtime_user_id=request.runtime_user_id,
                     intent=intent_result.intent,
-                    required_field="coupon_id",
+                    required_field="order_id",
                     current_message_count=message_count,
                 )
                 answer = (
-                    "退款属于高风险操作，必须先提供卡券号或订单号。"
+                    "退款属于高风险操作，必须先提供订单号或订单号。"
                     "我可以帮你判断退款资格，但不会直接退款、取消或补偿。"
                 )
                 next_action = "ask_clarification"
             else:
-                target = coupon_id or order_id or "该卡券"
+                target = order_id or after_sale_id or "该订单"
                 #  对齐：资格判定为阻断（blocked / not_eligible）的 Trace。
 
                 trace_store.add(request.session_id, "refund_eligibility_blocked", {
                     "session_id": request.session_id,
-                    "coupon_id": coupon_id,
+                    "order_id": order_id,
                     "eligibility_status": risk_assessment.eligibility_status,
                     "reasons": risk_assessment.reasons[:2],
                 })
@@ -760,8 +813,8 @@ class CustomerServiceAgent:
                 # 高风险边界分支的追问也要落事件，评测看板才能看到 clarify 节点执行。
                 trace_store.add(request.session_id, "clarification_required", {
                     "session_id": request.session_id,
-                    "field": "coupon_id",
-                    "message": "退款需要先提供卡券号或订单号。",
+                    "field": "order_id",
+                    "message": "退款需要先提供订单号或订单号。",
                 })
 
             #  对齐：高风险边界分支不调模型，只给确定性话术。
@@ -853,15 +906,15 @@ class CustomerServiceAgent:
                 next_action=next_action,
             )
 
-        # 4.7 ：缓存策略扩展——司机域实时问题也不可缓存。
+        # 4.7 ：缓存策略扩展——买家域实时问题也不可缓存。
 
-        # cache_policy_for 内部只认 RAG 检索口径，这里手动把 driver_domain_realtime 纳入不可缓存红线。
+        # cache_policy_for 内部只认 RAG 检索口径，这里手动把 buyer_domain_realtime 纳入不可缓存红线。
         cache_policy = cache_policy_for(plan)
-        if driver_domain_realtime and cache_policy.get("cacheable"):
+        if buyer_domain_realtime and cache_policy.get("cacheable"):
             cache_policy = {
                 "cacheable": False,
                 "scope": "retrieval_hits_only",
-                "reason": "司机域实时业务事实（活动/单量/资格）不能缓存为知识库答案。",
+                "reason": "买家域实时业务事实（活动/单量/资格）不能缓存为知识库答案。",
             }
         # 可见性进缓存 key：命中后不会再走 RBAC 过滤，不带角色范围会跨角色串缓存。
         cache_key = cache_key_for(
@@ -953,17 +1006,17 @@ class CustomerServiceAgent:
                 with transaction(settings.DB_PATH) as conn:
                     repo.write_audit(
                         conn,
-                        # 司机侧身份来自请求体，任何客户端都能自报，不能当审计主体。
+                        # 买家侧身份来自请求体，任何客户端都能自报，不能当审计主体。
                         # actor 只记「未认证角色」，具体声明值放进 after 并标注来源，
-                        # 这样审计不会被伪造的 ID 污染成「司机 A 干的」。
-                        actor=f"unverified-{request.runtime_role}",
+                        # 这样审计不会被伪造的 ID 污染成「买家 A 干的」。
+                        actor=f"unsigned-{request.runtime_role}",
                         action="rbac.denied",
                         target_type="query",
                         target_id=request.session_id,
                         after={
                             "role": request.runtime_role,
                             "declared_user_id": request.runtime_user_id,
-                            "identity_source": "request_body_unverified",
+                            "identity_source": "request_body_unsigned",
                             "leaked_chunk_ids": [h.chunk.chunk_id for h in leaked],
                             "leaked_audiences": [h.chunk.audience for h in leaked],
                         },
@@ -991,7 +1044,7 @@ class CustomerServiceAgent:
         })
         #  对齐：混合检索结果 Trace（字段名与  rag_hybrid_retrieved 一致）。
 
-        # index_cache_hit 在 driver 的 KnowledgeIndex 上没有对应属性，省略不编造。
+        # index_cache_hit 在 buyer 的 KnowledgeIndex 上没有对应属性，省略不编造。
         trace_store.add(request.session_id, "rag_hybrid_retrieved", {
             "session_id": request.session_id,
             "mode": "hybrid_rag_with_index_cache",
@@ -1021,7 +1074,7 @@ class CustomerServiceAgent:
         # elif intent_result.intent == "general_chat":
         # # 普通寒暄：固定话术，不调模型 
         #     messages = [
-        #             { "role" : "system" , "content" : "你是网约车司机端卡券客服 Agent。普通寒暄可以直接接住，业务规则结论必须有知识依据。" },
+        #             { "role" : "system" , "content" : "你是电商买家端订单客服 Agent。普通寒暄可以直接接住，业务规则结论必须有知识依据。" },
         #             { "role" : "user" , "content" : f"用户原话： {request.user_message} \n粗意图： {intent_result.intent} \n当前分支：普通客服寒暄，不需要 citations。" },
         #     ]
         #     answer = build_general_chat_answer()
@@ -1034,7 +1087,7 @@ class CustomerServiceAgent:
         #     answer_path = "no_reliable_knowledge_fallback"
         #     model_usage = None
 
-        # ：business_fact_result 在 driver_domain_realtime 分支里赋值，
+        # ：business_fact_result 在 buyer_domain_realtime 分支里赋值，
 
         # 分支外 session_state 需要读取，这里先初始化为 None 哨兵。
         business_fact_result: BusinessFactResult | None = None
@@ -1044,10 +1097,10 @@ class CustomerServiceAgent:
         langchain_state: dict[str, Any] = {
             "create_agent": False,
             "skip_reason": "not_realtime_routed",
-            "available_tools": [spec.name for spec in DRIVER_TOOL_CATALOG.list_tools()],
+            "available_tools": [spec.name for spec in BUYER_TOOL_CATALOG.list_tools()],
             "message_types": [],
         }
-        # ：规划器产物（非司机域实时分支保持 None）。
+        # ：规划器产物（非买家域实时分支保持 None）。
 
         clarification_plan: ClarificationPlan | None = None
         clarification: ClarificationRequest | None = None
@@ -1069,10 +1122,10 @@ class CustomerServiceAgent:
         # 寒暄本来就不该依赖检索依据，所以这里显式排掉 general_chat。
         #  回答分支注释：实时/寒暄/兜底三条岔路。
 
-        #  新增司机域实时业务事实双轨——先看有没有工具可用，再看有没有依据。
+        #  新增买家域实时业务事实双轨——先看有没有工具可用，再看有没有依据。
 
-        # 优先级：driver_domain_realtime（有工具链）> 正常 RAG > 寒暄 > 兜底。
-        if driver_domain_realtime:
+        # 优先级：buyer_domain_realtime（有工具链）> 正常 RAG > 寒暄 > 兜底。
+        if buyer_domain_realtime:
             # ：先让 LLM 产出 ClarificationPlan 草案，后端校验后再决定
 
             # 「先反问补参」还是「生成 ToolAction 调工具」。
@@ -1094,7 +1147,7 @@ class CustomerServiceAgent:
                 langchain_state = {
                     "create_agent": False,
                     "skip_reason": "planner_failed_fallback_to_l17_lookup",
-                    "available_tools": [spec.name for spec in DRIVER_TOOL_CATALOG.list_tools()],
+                    "available_tools": [spec.name for spec in BUYER_TOOL_CATALOG.list_tools()],
                     "message_types": [],
                     "planner_error": str(exc),
                 }
@@ -1105,7 +1158,7 @@ class CustomerServiceAgent:
                 langchain_state = {
                     "create_agent": False,
                     "skip_reason": "lesson19_clarification_path",
-                    "available_tools": [spec.name for spec in DRIVER_TOOL_CATALOG.list_tools()],
+                    "available_tools": [spec.name for spec in BUYER_TOOL_CATALOG.list_tools()],
                     "message_types": [],
                 }
                 # 工具调用前澄清：后端按 ToolSpec 重算缺失字段，缺参就止步。
@@ -1114,9 +1167,9 @@ class CustomerServiceAgent:
                 # : pre_tool_call 卡口——校验参数、脱敏摘要
 
                 if planned_action:
-                    # ：从 DriverToolCatalog 读工具，而不是直接读 TOOL_SPECS
+                    # ：从 BuyerToolCatalog 读工具，而不是直接读 TOOL_SPECS
 
-                    spec = DRIVER_TOOL_CATALOG.get_tool(planned_action.tool_name)
+                    spec = BUYER_TOOL_CATALOG.get_tool(planned_action.tool_name)
                     if spec:
                         hooks.pre_tool_call(planned_action, request, spec)
                     #  对齐：工具调用生命周期开始 Trace。
@@ -1173,7 +1226,7 @@ class CustomerServiceAgent:
                         message=observation.summary,
                         attempts=getattr(tool_observation, "attempts", 1) if tool_observation else 1,
                     )
-                # 工具调用后澄清：列候选型工具（get_coupon_status）查回多张卡券，
+                # 工具调用后澄清：列候选型工具（get_order_status）查回多张订单，
                 # 结果本身就是候选列表，让用户确认目标，模型不许代选。
                 # 注意：post_tool_clarification 仍吃原始 tool_observation（需要看完整候选列表）。
                 if not clarification:
@@ -1184,7 +1237,7 @@ class CustomerServiceAgent:
                     # 但 business_fact_result 只用压缩后的 observation.facts。
                     tool_calls = [ToolCallRecord(action=planned_action, observation=tool_observation)]
                     business_fact_result = BusinessFactResult(
-                        source=tool_observation.data.get("source", "driver_service"),
+                        source=tool_observation.data.get("source", "buyer_service"),
                         found=observation.status == "success",
                         user_matched=tool_observation.data.get("user_matched", True),
                         summary=observation.summary,
@@ -1196,7 +1249,7 @@ class CustomerServiceAgent:
                     business_fact_result = BusinessFactResult(
                         source="planner",
                         found=False,
-                        summary="本轮没有匹配到可执行的司机域实时工具。",
+                        summary="本轮没有匹配到可执行的买家域实时工具。",
                     )
 
             #  对齐：LangChain 工具执行路径摘要（主链路未启用 create_agent，executed=False）。
@@ -1210,7 +1263,7 @@ class CustomerServiceAgent:
             if clarification:
                 # ：写入 Session Memory，下一轮用户补参数后 consume_pending_clarification 会恢复原意图
 
-                _required_field = clarification.clarification_field or "coupon_id"
+                _required_field = clarification.clarification_field or "order_id"
                 #  对齐：即将返回追问前的澄清 Trace。
 
                 trace_store.add(request.session_id, "tool_clarification_required", {
@@ -1257,10 +1310,10 @@ class CustomerServiceAgent:
                 _fact_summary = (
                     business_fact_result.summary if _fact_safe else "***"
                 )
-                fact_block = f"【司机实时业务事实（来自运力后端，可信）】\n{_fact_summary}"
+                fact_block = f"【买家实时业务事实（来自电商后端，可信）】\n{_fact_summary}"
                 rag_context = "\n\n".join(
                     f"[{hit.chunk.chunk_id} | score={hit.score}]\n{hit.chunk.text}" for hit in reliable_hits
-                ) if reliable_hits else "当前问题没有匹配到卡券规则片段。"
+                ) if reliable_hits else "当前问题没有匹配到订单规则片段。"
                 #  对齐：RAG 片段同样按 rag_document 来源检查
 
                 _rag_safe, _rag_reason = inspect_source(rag_context)
@@ -1275,7 +1328,7 @@ class CustomerServiceAgent:
                 user_msg = (
                     f"用户原话：{request.user_message}\n\n"
                     f"【上下文构建结果】\n{context_block}\n\n"
-                    f"{fact_block}\n\n【卡券规则知识片段（来自向量检索）】\n{rag_context}\n"
+                    f"{fact_block}\n\n【订单规则知识片段（来自向量检索）】\n{rag_context}\n"
                 )
                 # system prompt 由 Prompt Registry 按 needs_business_tools / needs_rag 选择。
                 messages, _prompt_fragments = build_answer_messages(
@@ -1320,7 +1373,7 @@ class CustomerServiceAgent:
                     user_msg = (
                         f"用户原话：{request.user_message}\n\n"
                         f"【工具查询结果】未返回数据（原因：{business_fact_result.summary}）\n\n"
-                        f"【卡券规则知识片段】\n{rag_context}"
+                        f"【订单规则知识片段】\n{rag_context}"
                     )
                     messages, _prompt_fragments = build_answer_messages(
                         user_msg, needs_rag=True, needs_business_tools=True
@@ -1430,7 +1483,7 @@ class CustomerServiceAgent:
 
         trace_store.add(request.session_id, "prompt_context_built", {
             "session_id": request.session_id,
-            "needs_business_tools": driver_domain_realtime,
+            "needs_business_tools": buyer_domain_realtime,
             "needs_rag": bool(reliable_hits),
             "message_count": len(messages),
         })
@@ -1498,7 +1551,7 @@ class CustomerServiceAgent:
 
         # reasoning_summary = [
         #     f"识别为{intent_result.intent}意图，命中关键词：{intent_result.matched_keywords}",
-        #     f"向量检索召回 {len(hits)} 条卡券规则，token来源为{cost_summary.token_source}",
+        #     f"向量检索召回 {len(hits)} 条订单规则，token来源为{cost_summary.token_source}",
         #     "向量检索已上线，下一步可优化切片大小或调整相似度阈值",
         # ]
         # ——  旧 reasoning_summary（注释保留，不删）——
@@ -1543,7 +1596,7 @@ class CustomerServiceAgent:
             f"判定 confidence_level={confidence_level}，走 {answer_path} 分支。",
         ] # ←  更新：展示「计划 + 三路召回 + 重排」全链路
         session_state = {
-            "agent_version": "driver-coupon-L16-index-cache",
+            "agent_version": "buyer-order-L16-index-cache",
             "message_count": message_count,
             # / 对齐 ：上下文构建报告 + 历史压缩报告（脱敏后公开）。
 
@@ -1551,8 +1604,8 @@ class CustomerServiceAgent:
             "compression": compression_report,
             "runtime_context": {
                 "user_id": request.runtime_user_id,
-                "nickname": request.runtime_driver_name,
-                "driver_level": request.runtime_driver_level,
+                "nickname": request.runtime_buyer_name,
+                "buyer_level": request.runtime_buyer_level,
                 "risk_level": request.runtime_risk_level,
                 "page_context": request.runtime_context or {},
             },
@@ -1596,7 +1649,7 @@ class CustomerServiceAgent:
                             for c in index.chunks_by_id.values()
                             if c.effective_status == "historical"
                         ),
-                        # Task 9：release 路由信息（灰度司机看 candidate，其余看 stable）。
+                        # Task 9：release 路由信息（灰度买家看 candidate，其余看 stable）。
                         # 开关关闭时为 None（走  全局单索引）。
 
                         "release": (
@@ -1636,21 +1689,21 @@ class CustomerServiceAgent:
                         # 最终断言拦截的越权片段（空=本轮无拦截）。
                         "denied_chunk_ids": rbac_denied_chunk_ids,
                     },
-                    # ：司机域实时业务事实（TracePanel 展示本轮工具调用链路）。
+                    # ：买家域实时业务事实（TracePanel 展示本轮工具调用链路）。
 
-                    # 不在 driver_domain_realtime 分支下时 business_fact_result 为 None，整块省略。
+                    # 不在 buyer_domain_realtime 分支下时 business_fact_result 为 None，整块省略。
                     "business_fact": {
                         "need": business_fact_need.model_dump(),
-                        "driver_domain_realtime": driver_domain_realtime,
+                        "buyer_domain_realtime": buyer_domain_realtime,
                         "source": business_fact_result.source if business_fact_result else None,
                         "found": business_fact_result.found if business_fact_result else None,
                         "user_matched": business_fact_result.user_matched if business_fact_result else None,
                         "summary": business_fact_result.summary if business_fact_result else None,
-                    } if driver_domain_realtime else None,
+                    } if buyer_domain_realtime else None,
                     # /：Tool Calling 调试区块（候选工具 / 澄清计划 / 实际动作 / Observation）。
 
                     "tool_calling": {
-                        "available_tools": [spec.model_dump() for spec in DRIVER_TOOL_CATALOG.list_tools()],
+                        "available_tools": [spec.model_dump() for spec in BUYER_TOOL_CATALOG.list_tools()],
                         "clarification_plan": clarification_plan.model_dump() if clarification_plan else None,
                         "clarification": clarification.model_dump() if clarification else None,
                         "planned_action": planned_action.model_dump() if planned_action else None,
@@ -1665,7 +1718,7 @@ class CustomerServiceAgent:
 
                         "post_tool_clarification": (
                             clarification.model_dump()
-                            if planned_action and planned_action.tool_name == "get_coupon_status" and clarification
+                            if planned_action and planned_action.tool_name == "get_order_status" and clarification
                             else None
                         ),
                         "tool_call_count": len(tool_calls),
@@ -1673,7 +1726,7 @@ class CustomerServiceAgent:
                     },
                     # ：MCP-style 目录绑定关系——调试台看"这个工具挂了哪些边界文档"。
 
-                    "mcp_binding": DRIVER_TOOL_CATALOG.binding_summary(
+                    "mcp_binding": BUYER_TOOL_CATALOG.binding_summary(
                         planned_action, risk_level
                     ).model_dump(),
                     # ：MCP 客户端视图——连了哪些 Server、工具池路由表、连接错误。
@@ -1744,16 +1797,16 @@ class CustomerServiceAgent:
 
         trace_store.add(request.session_id, "mcp_binding_resolved", {
             "session_id": request.session_id,
-            **DRIVER_TOOL_CATALOG.binding_summary(planned_action, risk_level).model_dump(),
+            **BUYER_TOOL_CATALOG.binding_summary(planned_action, risk_level).model_dump(),
         })
 
-        # ：把验证过的业务实体写回 Session Memory（下一轮 find_context_coupon 会优先用它）
+        # ：把验证过的业务实体写回 Session Memory（下一轮 find_context_order 会优先用它）
 
         update_memory(
             session_id=request.session_id,
             runtime_user_id=request.runtime_user_id,
             intent=intent_result.intent,
-            verified_coupon_id=explicit_coupon_id,
+            signed_order_id=explicit_order_id,
             user_message=request.user_message,
         )
 

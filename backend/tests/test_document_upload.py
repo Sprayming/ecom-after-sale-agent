@@ -16,7 +16,7 @@ from api.admin_routes import create_admin_router
 from config import settings
 from store.seed import seed
 
-ARTICLE = "# 退款时效\n\n未核销卡券可在购买后 7 天内申请退款，已核销卡券需人工审核。"
+ARTICLE = "# 退款时效\n\n未签收订单可在购买后 7 天内申请退款，已签收订单需人工审核。"
 
 
 @pytest.fixture()
@@ -39,7 +39,7 @@ def _create(client: TestClient, **overrides):
         "title": "退款时效说明",
         "kb_code": "refund",
         "content": ARTICLE,
-        "audience": "driver",
+        "audience": "buyer",
         "change_note": "补充退款时效",
         **overrides,
     }
@@ -53,7 +53,7 @@ def test_create_draft_from_editor(client):
     body = resp.json()
     assert body["status"] == "draft"
     assert body["version_no"] == 1
-    assert "未核销卡券" in body["content_md"]
+    assert "未签收订单" in body["content_md"]
     assert body["created_by"] == "machine"
 
 
@@ -80,11 +80,11 @@ def test_duplicate_content_is_rejected(client):
 def test_upload_markdown_with_front_matter(client):
     markdown = (
         "---\n"
-        "title: 卡券核销说明\n"
+        "title: 订单签收说明\n"
         "kb: usage\n"
         "audience: internal\n"
         "---\n\n"
-        "核销失败时先检查卡券状态，再提交人工复核。\n"
+        "签收失败时先检查订单状态，再提交人工复核。\n"
     )
     resp = client.post(
         "/admin/kb/upload",
@@ -94,15 +94,15 @@ def test_upload_markdown_with_front_matter(client):
 
     assert resp.status_code == 200, resp.text
     body = resp.json()
-    assert body["title"] == "卡券核销说明"
+    assert body["title"] == "订单签收说明"
     assert body["audience"] == "internal"
-    assert "核销失败" in body["content_md"]
+    assert "签收失败" in body["content_md"]
 
 
 def test_upload_docx_is_converted_to_markdown(client):
     document = Document()
     document.add_heading("退款时效", level=1)
-    document.add_paragraph("未核销卡券可在购买后 7 天内申请退款。")
+    document.add_paragraph("未签收订单可在购买后 7 天内申请退款。")
     buffer = io.BytesIO()
     document.save(buffer)
 
@@ -122,7 +122,7 @@ def test_upload_docx_is_converted_to_markdown(client):
     assert resp.status_code == 200, resp.text
     content = resp.json()["content_md"]
     assert "# 退款时效" in content
-    assert "未核销卡券可在购买后 7 天内申请退款" in content
+    assert "未签收订单可在购买后 7 天内申请退款" in content
 
 
 def test_pdf_upload_is_rejected(client):

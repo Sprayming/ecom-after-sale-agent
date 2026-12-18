@@ -7,10 +7,10 @@
 播种内容：
 - 5 个知识库（4 业务库全角色 + internal_playbook 仅 agent/admin）；
 - 5 个已发布 v1 文档（内容快照 = knowledge/ 下 md 全文），组成 rel-0001 stable；
-- coupon-refund.md 的 v2 草稿（含 DRAFT-X9 独有条款，供 AC-1 草稿不可见测试）；
-- coupon-purchase.md 的 v2 版本挂 rel-0002 candidate（白名单 driver-gray-whitelist + 20%，
+- order-refund.md 的 v2 草稿（含 DRAFT-X9 独有条款，供 AC-1 草稿不可见测试）；
+- order-purchase.md 的 v2 版本挂 rel-0002 candidate（白名单 buyer-gray-whitelist + 20%，
   含 GRAY-X2 独有条款，供 AC-4 灰度路由测试）；
-- historical chunk（2025 月卡折扣券）天然存在于 coupon-refund.md v1 中，走方案Y 软降权。
+- historical chunk（2025 会员卡折扣券）天然存在于 order-refund.md v1 中，走方案Y 软降权。
 """
 
 from __future__ import annotations
@@ -27,32 +27,33 @@ from store import repository as repo
 from store.db import init_db, transaction
 
 # 知识库定义：kb_id → (文件名, 名称, domain, 允许角色)
+# 五角色口径：买家只看 4 个业务库；internal_playbook 仅客服及以上可见。
 KNOWLEDGE_BASES: list[tuple[str, str, str, str, list[str]]] = [
-    ("kb-refund", "coupon-refund.md", "卡券退款知识库", "refund", ["driver", "agent", "admin"]),
-    ("kb-purchase", "coupon-purchase.md", "卡券购买知识库", "purchase", ["driver", "agent", "admin"]),
-    ("kb-usage", "coupon-usage.md", "卡券使用知识库", "usage", ["driver", "agent", "admin"]),
-    ("kb-complaint", "coupon-complaint.md", "卡券投诉知识库", "complaint", ["driver", "agent", "admin"]),
+    ("kb-refund", "order-refund.md", "订单退款知识库", "refund", ["buyer", "support", "operator", "supervisor", "tester"]),
+    ("kb-purchase", "order-purchase.md", "订单购买知识库", "purchase", ["buyer", "support", "operator", "supervisor", "tester"]),
+    ("kb-usage", "order-delivery.md", "订单使用知识库", "usage", ["buyer", "support", "operator", "supervisor", "tester"]),
+    ("kb-complaint", "after-sale-complaint.md", "订单投诉知识库", "complaint", ["buyer", "support", "operator", "supervisor", "tester"]),
     (
         "kb-internal-playbook",
         "internal-refund-playbook.md",
         "内部作业口径库",
         "internal_playbook",
-        ["agent", "admin"],  # 司机不可检索该库（FR-8/9）
+        ["support", "operator", "supervisor", "tester"],  # 买家不可检索该库（FR-8/9）
     ),
 ]
 
 # 草稿独句（AC-1 锚点）：只存在于 draft v2，任何已发布索引都读不到。
 DRAFT_CLAUSE = (
-    "- 【草稿试验条款 DRAFT-X9】未核销卡券退款新增 24 小时冷静期，"
+    "- 【草稿试验条款 DRAFT-X9】未签收订单退款新增 24 小时冷静期，"
     "冷静期内申请退款免审核即时到账。"
 )
 # 灰度新版独句（AC-4 锚点）：只存在于 candidate rel-0002 的 purchase v2。
 GRAY_CLAUSE = (
-    "- 【灰度试运行 GRAY-X2】周末日卡在灰度期间买一赠一，"
-    "该优惠规则仅灰度司机可见。"
+    "- 【灰度试运行 GRAY-X2】周末生鲜套餐在灰度期间买一赠一，"
+    "该优惠规则仅灰度买家可见。"
 )
 
-GRAY_WHITELIST = ["driver-gray-whitelist"]
+GRAY_WHITELIST = ["buyer-gray-whitelist"]
 GRAY_PERCENT = 20
 
 
@@ -94,7 +95,7 @@ def seed(db_path: Path | str | None = None, *, force: bool = False) -> dict[str,
             content_md = (settings.KNOWLEDGE_DIR / filename).read_text(encoding="utf-8")
             metadata, _ = parse_front_matter(content_md)
             title = str(metadata.get("title") or Path(filename).stem)
-            audience = str(metadata.get("audience") or "driver")
+            audience = str(metadata.get("audience") or "buyer")
             doc_id = f"doc-{Path(filename).stem}"
             repo.insert_document(
                 connection, doc_id=doc_id, kb_id=kb_id, source_path=filename, title=title
@@ -135,42 +136,42 @@ def seed(db_path: Path | str | None = None, *, force: bool = False) -> dict[str,
                 connection, release_id="rel-0001", version_id=version_id, content_hash=row["content_hash"]
             )
 
-        # coupon-refund v2：草稿（AC-1 锚点）。
-        refund_md = (settings.KNOWLEDGE_DIR / "coupon-refund.md").read_text(encoding="utf-8")
+        # order-refund v2：草稿（AC-1 锚点）。
+        refund_md = (settings.KNOWLEDGE_DIR / "order-refund.md").read_text(encoding="utf-8")
         draft_md = _inject_before_section_end(refund_md, "退款申请条件", DRAFT_CLAUSE)
         repo.insert_version(
             connection,
-            version_id="doc-coupon-refund-v2",
-            doc_id="doc-coupon-refund",
+            version_id="doc-order-refund-v2",
+            doc_id="doc-order-refund",
             version_no=2,
             content_md=draft_md,
             content_hash=_content_hash(draft_md),
             status="draft",
-            audience="driver",
+            audience="buyer",
             change_note="种子草稿：新增冷静期试验条款，尚未提交审核",
             created_by="seed",
         )
 
-        # coupon-purchase v2：灰度新版，挂 rel-0002 candidate（AC-4 锚点）。
-        purchase_md = (settings.KNOWLEDGE_DIR / "coupon-purchase.md").read_text(encoding="utf-8")
-        gray_md = _inject_before_section_end(purchase_md, "卡券购买资格与价格", GRAY_CLAUSE)
+        # order-purchase v2：灰度新版，挂 rel-0002 candidate（AC-4 锚点）。
+        purchase_md = (settings.KNOWLEDGE_DIR / "order-purchase.md").read_text(encoding="utf-8")
+        gray_md = _inject_before_section_end(purchase_md, "商品下单资格与价格", GRAY_CLAUSE)
         repo.insert_version(
             connection,
-            version_id="doc-coupon-purchase-v2",
-            doc_id="doc-coupon-purchase",
+            version_id="doc-order-purchase-v2",
+            doc_id="doc-order-purchase",
             version_no=2,
             content_md=gray_md,
             content_hash=_content_hash(gray_md),
             status="published",
-            audience="driver",
-            change_note="种子灰度版：周末日卡买一赠一试运行",
+            audience="buyer",
+            change_note="种子灰度版：周末生鲜套餐买一赠一试运行",
             created_by="seed",
         )
         repo.insert_release(
             connection,
             release_id="rel-0002",
             release_no=2,
-            label="周末日卡灰度版",
+            label="周末生鲜套餐灰度版",
             status="candidate",
             gray_whitelist=GRAY_WHITELIST,
             gray_percent=GRAY_PERCENT,
@@ -179,7 +180,7 @@ def seed(db_path: Path | str | None = None, *, force: bool = False) -> dict[str,
         repo.attach_release_item(
             connection,
             release_id="rel-0002",
-            version_id="doc-coupon-purchase-v2",
+            version_id="doc-order-purchase-v2",
             content_hash=_content_hash(gray_md),
         )
 

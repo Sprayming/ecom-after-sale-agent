@@ -1,6 +1,6 @@
 """澄清状态机（pending_clarification）的单测。
 
-这块钱此前零覆盖，导致「用户只补一个卡券号被误判成换话题」的缺陷长期没被发现。
+这块钱此前零覆盖，导致「用户只补一个订单号被误判成换话题」的缺陷长期没被发现。
 三条用例锁定 consume_pending_clarification 的核心行为：
 1. unknown 不算新意图，补完参数要能恢复；
 2. 明确的新业务意图（如投诉）要取消旧澄清；
@@ -17,8 +17,8 @@ from context.builder import (
 from state.session_state import current_memory
 
 INTENT = "refund_request"
-FIELD = "coupon_id"
-COUPON = "CP123456"
+FIELD = "order_id"
+ORDER = "CP123456"
 
 
 def _remember(session_id: str, user_id: str, message_count: int = 1) -> None:
@@ -32,7 +32,7 @@ def _remember(session_id: str, user_id: str, message_count: int = 1) -> None:
 
 
 def test_unknown_intent_still_restores_clarification():
-    """只补一个卡券号时 classify_intent 返回 unknown，不能被当成「换了话题」。"""
+    """只补一个订单号时 classify_intent 返回 unknown，不能被当成「换了话题」。"""
 
     _remember("s-unknown", "u-unknown")
 
@@ -40,13 +40,13 @@ def test_unknown_intent_still_restores_clarification():
         session_id="s-unknown",
         runtime_user_id="u-unknown",
         current_intent="unknown",
-        supplied_fields={FIELD: COUPON},
+        supplied_fields={FIELD: ORDER},
         current_message_count=2,
     )
 
     assert resolved is not None
     assert resolved["intent"] == INTENT
-    assert resolved["supplied_fields"] == {FIELD: COUPON}
+    assert resolved["supplied_fields"] == {FIELD: ORDER}
     assert transition is not None
     assert transition["to"] == "resolved"
 
@@ -82,7 +82,7 @@ def test_expired_clarification_is_dropped():
         session_id="s-expired",
         runtime_user_id="u-expired",
         current_intent="unknown",
-        supplied_fields={FIELD: COUPON},
+        supplied_fields={FIELD: ORDER},
         current_message_count=1 + PENDING_CLARIFICATION_TURN_WINDOW + 1,
     )
 

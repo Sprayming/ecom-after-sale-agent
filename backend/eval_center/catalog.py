@@ -4,11 +4,11 @@
 适合哪种评测」，不读取运行结果。动态状态由 collectors.py 填充。
 
 目录以工作区实际存在的 6 个项目为准：
-- driver-coupon-refund-agent（客服总控 + 退款审批工作流）
-- ride-nl2sql-python（6 个 NL2SQL / 分析 / 报告 Agent）
-- ride-nl2sql-java（NL2SQL 工作流）
+- buyer-order-refund-agent（客服总控 + 退款审批工作流）
+- ecom-nl2sql-python（6 个 NL2SQL / 分析 / 报告 Agent）
+- ecom-nl2sql-java（NL2SQL 工作流）
 - training-agent（RAG 问答 Agent）
-- ride-data-platform（指标数据中台，评测对象是数据可信度）
+- ecom-data-platform（指标数据中台，评测对象是数据可信度）
 - ai-data-eval-gate（评测平台本身，非 Agent）
 """
 
@@ -19,7 +19,7 @@ def _node(node_id: str, name: str, level: int, kind: str = "step", desc: str = "
     return {"id": node_id, "name": name, "level": level, "kind": kind, "desc": desc}
 
 
-DRIVER_AGENTS = [
+BUYER_AGENTS = [
     {
         "id": "customer_service",
         "name": "客服总控 Agent",
@@ -263,28 +263,28 @@ TRAINING_AGENTS = [
 
 PROJECTS = [
     {
-        "id": "driver-coupon-refund-agent",
-        "name": "driver-coupon-refund-agent",
+        "id": "buyer-order-refund-agent",
+        "name": "buyer-order-refund-agent",
         "kind": "agent",
-        "path": "driver-coupon-refund-agent",
+        "path": "buyer-order-refund-agent",
         "runnable": True,
-        "note": "司机卡券退款/售后 AI 审批助手，本机可直接跑真实 Agent。",
-        "agents": DRIVER_AGENTS,
+        "note": "买家订单退款/售后 AI 审批助手，本机可直接跑真实 Agent。",
+        "agents": BUYER_AGENTS,
     },
     {
-        "id": "ride-nl2sql-python",
-        "name": "ride-nl2sql-python",
+        "id": "ecom-nl2sql-python",
+        "name": "ecom-nl2sql-python",
         "kind": "agent",
-        "path": "ride-nl2sql-python",
+        "path": "ecom-nl2sql-python",
         "runnable": True,
         "note": "Python NL2SQL / 分析 / 报告多 Agent；单 Agent 与多 Agent 需要 --live。",
         "agents": RIDE_AGENTS,
     },
     {
-        "id": "ride-nl2sql-java",
-        "name": "ride-nl2sql-java",
+        "id": "ecom-nl2sql-java",
+        "name": "ecom-nl2sql-java",
         "kind": "agent",
-        "path": "ride-nl2sql-java",
+        "path": "ecom-nl2sql-java",
         "runnable": False,
         "note": "Java NL2SQL 工作流；已接入 NodeTrace 节点级落盘，服务未启动时读取既有评测产物。",
         "agents": JAVA_AGENTS,
@@ -299,10 +299,10 @@ PROJECTS = [
         "agents": TRAINING_AGENTS,
     },
     {
-        "id": "ride-data-platform",
-        "name": "ride-data-platform",
+        "id": "ecom-data-platform",
+        "name": "ecom-data-platform",
         "kind": "data",
-        "path": "ride-data-platform",
+        "path": "ecom-data-platform",
         "runnable": False,
         "note": "指标数据中台（独立仓库）：ODS→DWD→DWS→ADS 分层加工，质量巡检按天分区跑规则。",
         "agents": [

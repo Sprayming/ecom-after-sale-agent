@@ -1,7 +1,7 @@
 """Hooks 治理层。工具前、工具后、错误和完成事件在这里统一记录。
 
-diver 司机域适配：
-- redact 额外覆盖 driver_xxx / 银行卡号 等司机敏感字段
+diver 买家域适配：
+- redact 额外覆盖 buyer_xxx / 银行卡号 等买家敏感字段
 - 用 diver 的 ToolSpec / Observation / ChatRequest 类型
 - 不改变治理职责：只管卡口、脱敏、降级信号，不做审批
 """
@@ -30,14 +30,14 @@ class HookManager:
     不做：批准退款、启动人工审批、保存完整 Trace。
     """
 
-    # 脱敏正则（通用 + 司机域专属）
+    # 脱敏正则（通用 + 买家域专属）
     _PHONE = re.compile(r"\b1[3-9]\d{9}\b")
     _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
     _SECRET = re.compile(r"(?i)(api[_-]?key|secret|token)\s*[:=]\s*[\w.\-]{6,}")
     _BANK_CARD = re.compile(r"\b622\d{13,16}\b")                        # 银行卡号
-    _DRIVER_ID = re.compile(r"\bdriver[_-]?\w{3,}\b", re.IGNORECASE)   # 司机 ID
+    _BUYER_ID = re.compile(r"\bbuyer[_-]?\w{3,}\b", re.IGNORECASE)   # 买家 ID
     _ORDER_ID = re.compile(r"\bO[-_]?\d{4,}\b")                        # 订单号（脱敏为 O-xxxx）
-    _COUPON_ID = re.compile(r"\bCP[-_]?\d{6,}\b")                      # 卡券号
+    _ORDER_ID = re.compile(r"\bCP[-_]?\d{6,}\b")                      # 订单号
 
     # 提示注入标记
     _POLLUTION_MARKERS = (
@@ -75,8 +75,8 @@ class HookManager:
         resource_contents = []
         for uri in spec.resource_uris:
             try:
-                from tools.catalog import DRIVER_TOOL_CATALOG
-                resource = DRIVER_TOOL_CATALOG.read_resource(uri)
+                from tools.catalog import BUYER_TOOL_CATALOG
+                resource = BUYER_TOOL_CATALOG.read_resource(uri)
                 resource_contents.append({"uri": uri, "title": resource.title, "content": resource.content})
             except KeyError:
                 resource_contents.append({"uri": uri, "title": "未找到", "content": ""})
@@ -194,7 +194,7 @@ class HookManager:
     # ── 脱敏 ──
 
     def redact(self, value: Any) -> tuple[Any, bool]:
-        """对外输出前统一脱敏，保护司机身份、银行卡、内部编号。"""
+        """对外输出前统一脱敏，保护买家身份、银行卡、内部编号。"""
         if isinstance(value, dict):
             redacted = False
             safe: dict[str, Any] = {}
@@ -217,9 +217,9 @@ class HookManager:
         safe = self._EMAIL.sub("[email-redacted]", safe)
         safe = self._SECRET.sub(lambda m: f"{m.group(1)}=[secret-redacted]", safe)
         safe = self._BANK_CARD.sub("[bank-redacted]", safe)
-        safe = self._DRIVER_ID.sub("[driver-id-redacted]", safe)
+        safe = self._BUYER_ID.sub("[buyer-id-redacted]", safe)
         safe = self._ORDER_ID.sub("[order-redacted]", safe)
-        safe = self._COUPON_ID.sub("[coupon-redacted]", safe)
+        safe = self._ORDER_ID.sub("[order-redacted]", safe)
         return safe, safe != value
 
     # ── 提示注入 ──

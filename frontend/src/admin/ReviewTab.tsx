@@ -32,7 +32,7 @@ export function ReviewTab({ onChanged }: { onChanged?: () => void }) {
     setError(null);
     setNotice(null);
     try {
-      await reviewVersion(version.version_id, { action: "approve", actor: "admin" });
+      await reviewVersion(version.version_id, { action: "approve" });
       setNotice(`${version.version_id} 审核通过（submitted → approved），可在「发布与回滚」页发布`);
       await reload();
       onChanged?.();
@@ -56,7 +56,6 @@ export function ReviewTab({ onChanged }: { onChanged?: () => void }) {
       await reviewVersion(rejectTarget.version_id, {
         action: "reject",
         comment: rejectComment.trim(),
-        actor: "admin",
       });
       setNotice(`${rejectTarget.version_id} 已驳回退回草稿（submitted → draft）`);
       setRejectTarget(null);

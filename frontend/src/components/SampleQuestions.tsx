@@ -10,39 +10,40 @@ interface SampleRow {
 }
 
 // 扁平列表：编号 + 链路标签 + kind 徽章（方便在调试台一眼看出这条预期走哪条分支）。
-// 所有带参数的问题对齐 ride-data-platform MySQL 真实数据，确保点了就能拿到 found=True。
-// 默认司机（前端 selectedUserId=650911324998175，刘国强·滨州）真实券号：CP-2026-10-08-7118566
-// Mock 服务（8082）当前未提供：活动完成度 / 活动资格 / 退款流水（返回 503），
-// 相关问题已改走 hybrid 或 rag 链路，tool 分支里不再出现。
+// 所有带参数的问题对齐 buyer_service_mock（8082）内置的电商事实库，确保点了就能拿到 found=True。
+// 默认买家（前端 selectedUserId=650911324998175，刘国强·滨州）真实订单号：ORD-1001 / ORD-1002
+// 活动完成度、活动资格、售后单退款进度都由 8082 事实服务提供，可直接点开验证。
 const SAMPLE_ROWS: SampleRow[] = [
-  // ── ① tool-calling 纯实时业务（后端 8082 端点均有 MySQL 数据支撑） ──
-  { q: "我今天跑了多少单",                         tag: "tool",   kind: "driver_order" },
-  { q: "我本月跑了多少单，收入怎么样",                 tag: "tool",   kind: "driver_order" },
-  { q: "本月我的收入里卡券占了多少",                   tag: "tool",   kind: "driver_income" },
-  { q: "我的账户里还有几张未使用的卡券",                tag: "tool",   kind: "driver_coupon" },
-  { q: "卡券 CP-2026-10-08-7118566 的核销记录",      tag: "tool",   kind: "driver_verification" },
-  { q: "查一下我这张 CP-2026-10-08-7118566 卡券的核销情况", tag: "tool", kind: "driver_verification" },
-  { q: "我这月卡券一共用了几张，帮我列出来",            tag: "tool",   kind: "driver_coupon" },
-  { q: "我这月的卡券收入明细",                        tag: "tool",   kind: "driver_income" },
+  // ── ① tool-calling 纯实时业务 ──
+  { q: "我今天下了多少单",                              tag: "tool",   kind: "buyer_order_stats" },
+  { q: "我本月下了多少单，消费怎么样",                     tag: "tool",   kind: "buyer_order_stats" },
+  { q: "本月我的消费里退款占了多少",                       tag: "tool",   kind: "buyer_payment" },
+  { q: "我的账户里还有几笔待发货的订单",                    tag: "tool",   kind: "buyer_orders" },
+  { q: "订单 ORD-1001 的签收记录",                       tag: "tool",   kind: "buyer_logistics" },
+  { q: "查一下我这张 ORD-1002 订单的物流签收情况",          tag: "tool",   kind: "buyer_logistics" },
+  { q: "我这月订单消费明细",                              tag: "tool",   kind: "buyer_payment" },
+  { q: "我的退款到账了吗",                                tag: "tool",   kind: "buyer_refund" },
+  { q: "活动 ACT-12345 我还差几单达标",                   tag: "tool",   kind: "buyer_promotion" },
+  { q: "我能参加活动 ACT-12346 吗",                       tag: "tool",   kind: "buyer_qualification" },
 
   // ── ② 工具 + RAG 混合（事实 + 政策解释） ──
-  { q: "我这张卡昨天买的现在想退，还剩多少时间能退",    tag: "hybrid" },
-  { q: "我有张卡快过期了，能续期吗",                   tag: "hybrid" },
-  { q: "CP-2026-10-08-7118566 这张卡已经核销了，还能退吗", tag: "hybrid" },
-  { q: "我这月卡券用了不少，卡券政策能讲讲吗",         tag: "hybrid" },
+  { q: "我昨天买的套餐现在想退，还剩多少时间能退",           tag: "hybrid" },
+  { q: "我有笔订单快超出售后窗口了，还能申请吗",              tag: "hybrid" },
+  { q: "ORD-1003 这笔订单已经关闭了，还能退吗",             tag: "hybrid" },
+  { q: "我这月下了好几单，售后政策能讲讲吗",                 tag: "hybrid" },
 
   // ── ③ 纯 RAG 对照组 ──
-  { q: "这卡买完还没使，能退不",                       tag: "rag" },
-  { q: "月卡买了一个月没用，会过期吗",                 tag: "rag" },
-  { q: "退款一般多长时间到账",                         tag: "rag" },
-  { q: "卡券能转让给其他司机吗",                       tag: "rag" },
-  { q: "平台抽佣比例是多少",                           tag: "rag" },
+  { q: "订单买完还没发货，能退不",                         tag: "rag" },
+  { q: "会员卡买了一个月没用，会过期吗",                     tag: "rag" },
+  { q: "退款一般多长时间到账",                             tag: "rag" },
+  { q: "订单能转让给其他买家吗",                            tag: "rag" },
+  { q: "平台抽佣比例是多少",                               tag: "rag" },
 
   // ── ④ 边界 / 寒暄 / 低置信 ──
-  { q: "你好",                                       tag: "edge" },
-  { q: "谢谢",                                       tag: "edge" },
-  { q: "你们平台创始人是谁",                           tag: "edge" },
-  { q: "你能帮我写首诗吗",                             tag: "edge" },
+  { q: "你好",                                           tag: "edge" },
+  { q: "谢谢",                                           tag: "edge" },
+  { q: "你们平台创始人是谁",                               tag: "edge" },
+  { q: "你能帮我写首诗吗",                                 tag: "edge" },
 ];
 
 const TAG_LABEL: Record<string, string> = {
