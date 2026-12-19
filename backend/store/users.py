@@ -111,7 +111,7 @@ def _migrate_legacy_users(db_path: Path | str | None = None) -> None:
         row = connection.execute(
             "SELECT sql FROM sqlite_master WHERE type='table' AND name='users'"
         ).fetchone()
-        if row is None or "publisher" not in (row["sql"] or ""):
+        if row is None or "'buyer'" in (row["sql"] or ""):
             return
 
         rows = [dict(item) for item in connection.execute("SELECT * FROM users").fetchall()]

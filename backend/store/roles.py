@@ -46,6 +46,8 @@ LEGACY_USER_ROLE_MAP: dict[str, str] = {
     "reviewer": "tester",
     "editor": "support",
     "viewer": "operator",
+    # 换域前的老库用 driver 表示买家侧账号
+    "driver": "buyer",
 }
 # 旧演示账号用户名 → 新演示账号用户名（目标名已被占用时保持原名）。
 LEGACY_USERNAME_MAP: dict[str, str] = {
