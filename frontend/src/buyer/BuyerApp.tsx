@@ -20,7 +20,7 @@ const QUICK_ASKS = [
   "最近消费明细",
 ];
 
-const WELCOME = `你好，${BUYER.nickname}。我是订单退款助手，可以帮你查订单退款进度、签收记录和消费明细。遇到系统问题也可以点右上角「报障」，客服会跟进处理。`;
+const WELCOME = `你好，${BUYER.nickname}。我是电商售后助手，可以帮你查订单退款进度、签收记录和消费明细。遇到系统问题也可以点右上角「报障」，客服会跟进处理。`;
 
 type TicketCategory = "system_issue" | "refund" | "other";
 
@@ -126,18 +126,18 @@ export function BuyerApp() {
   }
 
   return (
-    <div className="drv-page">
-      <header className="drv-header">
-        <div className="drv-avatar">退</div>
-        <div className="drv-identity">
-          <strong>订单退款助手</strong>
+    <div className="buyer-page">
+      <header className="buyer-header">
+        <div className="buyer-avatar">退</div>
+        <div className="buyer-identity">
+          <strong>电商售后助手</strong>
           <span>
             {BUYER.nickname} · {BUYER.city}
           </span>
         </div>
         <button
           type="button"
-          className="drv-report"
+          className="buyer-report"
           onClick={() => {
             setTicketOpen(true);
             setTicketResult("");
@@ -148,15 +148,15 @@ export function BuyerApp() {
         </button>
       </header>
 
-      <div className="drv-scroll" ref={scrollRef}>
-        <div className="drv-day">今天</div>
+      <div className="buyer-scroll" ref={scrollRef}>
+        <div className="buyer-day">今天</div>
         {messages.map((message, index) => (
           <div
             key={index}
-            className={`drv-row ${message.role === "user" ? "drv-row-user" : "drv-row-bot"}`}
+            className={`buyer-row ${message.role === "user" ? "buyer-row-user" : "buyer-row-bot"}`}
           >
-            {message.role === "assistant" && <div className="drv-bot-avatar">助</div>}
-            <div className={`drv-bubble ${message.role === "user" ? "drv-bubble-user" : "drv-bubble-bot"}`}>
+            {message.role === "assistant" && <div className="buyer-bot-avatar">助</div>}
+            <div className={`buyer-bubble ${message.role === "user" ? "buyer-bubble-user" : "buyer-bubble-bot"}`}>
               <p>{message.content}</p>
               {message.citations && message.citations.length > 0 && (
                 <Sources citations={message.citations} />
@@ -165,10 +165,10 @@ export function BuyerApp() {
           </div>
         ))}
         {sending && (
-          <div className="drv-row drv-row-bot">
-            <div className="drv-bot-avatar">助</div>
-            <div className="drv-bubble drv-bubble-bot">
-              <span className="drv-typing">
+          <div className="buyer-row buyer-row-bot">
+            <div className="buyer-bot-avatar">助</div>
+            <div className="buyer-bubble buyer-bubble-bot">
+              <span className="buyer-typing">
                 <i />
                 <i />
                 <i />
@@ -176,7 +176,7 @@ export function BuyerApp() {
             </div>
           </div>
         )}
-        <div className="drv-quick">
+        <div className="buyer-quick">
           {QUICK_ASKS.map((item) => (
             <button key={item} type="button" disabled={sending} onClick={() => void ask(item)}>
               {item}
@@ -186,7 +186,7 @@ export function BuyerApp() {
       </div>
 
       <form
-        className="drv-composer"
+        className="buyer-composer"
         onSubmit={(event) => {
           event.preventDefault();
           void ask(draft);
@@ -202,28 +202,28 @@ export function BuyerApp() {
           发送
         </button>
       </form>
-      <p className="drv-footnote">回答由 AI 生成，复杂问题会转人工客服处理</p>
+      <p className="buyer-footnote">回答由 AI 生成，复杂问题会转人工客服处理</p>
 
       {ticketOpen && (
-        <div className="drv-sheet-mask" onClick={() => !ticketBusy && setTicketOpen(false)}>
-          <div className="drv-sheet" onClick={(event) => event.stopPropagation()}>
-            <div className="drv-sheet-head">
+        <div className="buyer-sheet-mask" onClick={() => !ticketBusy && setTicketOpen(false)}>
+          <div className="buyer-sheet" onClick={(event) => event.stopPropagation()}>
+            <div className="buyer-sheet-head">
               <strong>报障 / 投诉</strong>
               <button type="button" onClick={() => setTicketOpen(false)}>
                 关闭
               </button>
             </div>
             {ticketResult ? (
-              <div className="drv-sheet-done">
+              <div className="buyer-sheet-done">
                 <p>工单已提交，工单号 {ticketResult}</p>
                 <p>客服会尽快核实并联系你，可在客服处凭工单号查询进度。</p>
-                <button type="button" className="drv-primary" onClick={() => setTicketOpen(false)}>
+                <button type="button" className="buyer-primary" onClick={() => setTicketOpen(false)}>
                   知道了
                 </button>
               </div>
             ) : (
-              <form className="drv-sheet-form" onSubmit={submitTicket}>
-                <div className="drv-cats">
+              <form className="buyer-sheet-form" onSubmit={submitTicket}>
+                <div className="buyer-cats">
                   {(Object.keys(CATEGORY_LABEL) as TicketCategory[]).map((key) => (
                     <button
                       key={key}
@@ -242,8 +242,8 @@ export function BuyerApp() {
                   maxLength={2000}
                   placeholder="请描述遇到的问题，例如：系统崩了，退款页面一直打不开"
                 />
-                {ticketError && <p className="drv-error">{ticketError}</p>}
-                <button className="drv-primary" type="submit" disabled={ticketBusy || !ticketText.trim()}>
+                {ticketError && <p className="buyer-error">{ticketError}</p>}
+                <button className="buyer-primary" type="submit" disabled={ticketBusy || !ticketText.trim()}>
                   {ticketBusy ? "提交中…" : "提交工单"}
                 </button>
               </form>
@@ -260,7 +260,7 @@ function Sources({ citations }: { citations: Citation[] }) {
   const titles = Array.from(new Set(citations.map((item) => item.source_title).filter(Boolean)));
   if (titles.length === 0) return null;
   return (
-    <p className="drv-sources">
+    <p className="buyer-sources">
       依据：{titles.slice(0, 3).join("、")}
       {titles.length > 3 ? ` 等 ${titles.length} 份说明` : ""}
     </p>

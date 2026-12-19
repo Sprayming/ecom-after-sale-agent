@@ -1,4 +1,4 @@
-# 买家订单 AI 审批助手 —— 一键部署编排
+# 电商售后 Agent —— 一键部署编排
 # 三个服务:
 #   buyer-mock  Mock 买家域微服务(仅内部网络,不暴露宿主机端口)
 #   backend      FastAPI 主服务(:8000,含 Trace 调试台 / 管理接口 /admin/*)

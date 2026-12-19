@@ -1,5 +1,5 @@
 /* 买家端（H5）：独立于调试台的视觉体系，浅灰底 + 蓝色主色，移动优先。 */
-.drv-page {
+.buyer-page {
   display: flex;
   flex-direction: column;
   height: 100dvh;
@@ -11,7 +11,7 @@
   box-shadow: 0 0 24px rgba(15, 23, 42, 0.08);
 }
 
-.drv-header {
+.buyer-header {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -21,7 +21,7 @@
   flex: 0 0 auto;
 }
 
-.drv-avatar {
+.buyer-avatar {
   width: 38px;
   height: 38px;
   border-radius: 12px;
@@ -32,23 +32,23 @@
   font-weight: 600;
 }
 
-.drv-identity {
+.buyer-identity {
   display: flex;
   flex-direction: column;
   line-height: 1.3;
   flex: 1;
 }
 
-.drv-identity strong {
+.buyer-identity strong {
   font-size: 15px;
 }
 
-.drv-identity span {
+.buyer-identity span {
   font-size: 12px;
   opacity: 0.85;
 }
 
-.drv-report {
+.buyer-report {
   border: 1px solid rgba(255, 255, 255, 0.6);
   background: rgba(255, 255, 255, 0.12);
   color: #fff;
@@ -58,32 +58,32 @@
   cursor: pointer;
 }
 
-.drv-scroll {
+.buyer-scroll {
   flex: 1 1 auto;
   overflow-y: auto;
   padding: 14px 14px 8px;
   -webkit-overflow-scrolling: touch;
 }
 
-.drv-day {
+.buyer-day {
   text-align: center;
   font-size: 11px;
   color: #9aa3af;
   margin-bottom: 12px;
 }
 
-.drv-row {
+.buyer-row {
   display: flex;
   align-items: flex-start;
   gap: 8px;
   margin-bottom: 14px;
 }
 
-.drv-row-user {
+.buyer-row-user {
   justify-content: flex-end;
 }
 
-.drv-bot-avatar {
+.buyer-bot-avatar {
   width: 30px;
   height: 30px;
   border-radius: 10px;
@@ -96,7 +96,7 @@
   flex: 0 0 auto;
 }
 
-.drv-bubble {
+.buyer-bubble {
   max-width: 78%;
   border-radius: 14px;
   padding: 10px 12px;
@@ -105,24 +105,24 @@
   word-break: break-word;
 }
 
-.drv-bubble p {
+.buyer-bubble p {
   margin: 0;
   white-space: pre-wrap;
 }
 
-.drv-bubble-bot {
+.buyer-bubble-bot {
   background: #fff;
   border-top-left-radius: 4px;
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
 }
 
-.drv-bubble-user {
+.buyer-bubble-user {
   background: #1a73e8;
   color: #fff;
   border-top-right-radius: 4px;
 }
 
-.drv-sources {
+.buyer-sources {
   margin: 8px 0 0;
   font-size: 11px;
   color: #8a94a6;
@@ -130,30 +130,30 @@
   padding-top: 6px;
 }
 
-.drv-typing {
+.buyer-typing {
   display: inline-flex;
   gap: 4px;
   align-items: center;
   height: 18px;
 }
 
-.drv-typing i {
+.buyer-typing i {
   width: 6px;
   height: 6px;
   border-radius: 50%;
   background: #b6c2d2;
-  animation: drv-blink 1.2s infinite ease-in-out;
+  animation: buyer-blink 1.2s infinite ease-in-out;
 }
 
-.drv-typing i:nth-child(2) {
+.buyer-typing i:nth-child(2) {
   animation-delay: 0.15s;
 }
 
-.drv-typing i:nth-child(3) {
+.buyer-typing i:nth-child(3) {
   animation-delay: 0.3s;
 }
 
-@keyframes drv-blink {
+@keyframes buyer-blink {
   0%,
   80%,
   100% {
@@ -164,14 +164,14 @@
   }
 }
 
-.drv-quick {
+.buyer-quick {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
   padding: 4px 2px 8px;
 }
 
-.drv-quick button {
+.buyer-quick button {
   border: 1px solid #d7e3f7;
   background: #fff;
   color: #1a73e8;
@@ -181,12 +181,12 @@
   cursor: pointer;
 }
 
-.drv-quick button:disabled {
+.buyer-quick button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
 
-.drv-composer {
+.buyer-composer {
   display: flex;
   gap: 8px;
   padding: 10px 12px 6px;
@@ -195,7 +195,7 @@
   flex: 0 0 auto;
 }
 
-.drv-composer input {
+.buyer-composer input {
   flex: 1;
   border: none;
   background: #f2f4f7;
@@ -205,7 +205,7 @@
   outline: none;
 }
 
-.drv-composer button {
+.buyer-composer button {
   border: none;
   background: #1a73e8;
   color: #fff;
@@ -215,12 +215,12 @@
   cursor: pointer;
 }
 
-.drv-composer button:disabled {
+.buyer-composer button:disabled {
   background: #b9cdf0;
   cursor: not-allowed;
 }
 
-.drv-footnote {
+.buyer-footnote {
   margin: 0;
   padding: 0 0 10px;
   text-align: center;
@@ -229,7 +229,7 @@
   background: #fff;
 }
 
-.drv-sheet-mask {
+.buyer-sheet-mask {
   position: fixed;
   inset: 0;
   background: rgba(15, 23, 42, 0.45);
@@ -239,7 +239,7 @@
   z-index: 20;
 }
 
-.drv-sheet {
+.buyer-sheet {
   width: 100%;
   max-width: 480px;
   background: #fff;
@@ -247,7 +247,7 @@
   padding: 16px 16px 20px;
 }
 
-.drv-sheet-head {
+.buyer-sheet-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -255,7 +255,7 @@
   font-size: 15px;
 }
 
-.drv-sheet-head button {
+.buyer-sheet-head button {
   border: none;
   background: none;
   color: #8a94a6;
@@ -263,13 +263,13 @@
   cursor: pointer;
 }
 
-.drv-cats {
+.buyer-cats {
   display: flex;
   gap: 8px;
   margin-bottom: 10px;
 }
 
-.drv-cats button {
+.buyer-cats button {
   border: 1px solid #e3e6eb;
   background: #fff;
   color: #4b5563;
@@ -279,13 +279,13 @@
   cursor: pointer;
 }
 
-.drv-cats button.active {
+.buyer-cats button.active {
   border-color: #1a73e8;
   color: #1a73e8;
   background: #eef5ff;
 }
 
-.drv-sheet-form textarea {
+.buyer-sheet-form textarea {
   width: 100%;
   box-sizing: border-box;
   border: 1px solid #e3e6eb;
@@ -296,7 +296,7 @@
   outline: none;
 }
 
-.drv-primary {
+.buyer-primary {
   width: 100%;
   margin-top: 12px;
   border: none;
@@ -308,19 +308,19 @@
   cursor: pointer;
 }
 
-.drv-primary:disabled {
+.buyer-primary:disabled {
   background: #b9cdf0;
   cursor: not-allowed;
 }
 
-.drv-sheet-done p {
+.buyer-sheet-done p {
   margin: 6px 0;
   font-size: 14px;
   line-height: 1.6;
   color: #4b5563;
 }
 
-.drv-error {
+.buyer-error {
   margin: 8px 0 0;
   color: #d93025;
   font-size: 12px;

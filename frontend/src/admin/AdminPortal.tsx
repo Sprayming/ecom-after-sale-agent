@@ -178,8 +178,8 @@ export function AdminPortal() {
     <main className="app-shell">
       <header className="app-header">
         <div>
-          <p className="eyebrow">Buyer Order Refund Agent</p>
-          <h1>{view === "debug" ? "订单退款 Agent 调试台" : "订单退款 Agent 管理者后台"}</h1>
+          <p className="eyebrow">Ecom After-Sale Agent</p>
+          <h1>{view === "debug" ? "电商售后 Agent 调试台" : "电商售后 Agent 管理者后台"}</h1>
         </div>
         <p>
           {view === "debug"

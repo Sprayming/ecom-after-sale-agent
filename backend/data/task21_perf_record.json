@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-18T13:40:43+00:00",
+  "generated_at": "2026-12-18T14:15:57+00:00",
   "environment": {
     "embedding": "local bge-small-zh-v1.5（真实向量，离线）",
     "chat_llm": "mock（规避平台限流；成本为本地估算口径）",
@@ -7,7 +7,7 @@
   },
   "scenarios": {
     "baseline_all_switches_off": {
-      "latency_ms": 14.7,
+      "latency_ms": 15.1,
       "cache_hit": false,
       "answer_path": "answer_with_citations",
       "cost": {
@@ -24,7 +24,7 @@
       }
     },
     "fusion_all_switches_on": {
-      "latency_ms": 10.1,
+      "latency_ms": 11.0,
       "cache_hit": false,
       "answer_path": "answer_with_citations",
       "fusion_sub_queries": [
@@ -44,7 +44,7 @@
       }
     },
     "retrieval_cache_hit": {
-      "latency_ms": 7.6,
+      "latency_ms": 8.3,
       "cache_hit": true,
       "answer_path": "answer_with_citations",
       "cost": {

@@ -13,7 +13,7 @@ const isBuyerEntry =
   window.location.pathname.startsWith("/buyer") || params.get("mode") === "buyer";
 
 // 两个入口的浏览器标签标题也不同，买家端不该出现「调试后台」字样。
-document.title = isBuyerEntry ? "订单退款助手" : "订单退款 Agent 内部后台";
+document.title = isBuyerEntry ? "电商售后助手" : "电商售后 Agent 调试后台";
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>{isBuyerEntry ? <BuyerApp /> : <App />}</React.StrictMode>,

@@ -983,7 +983,7 @@ def _data_quality_rules(dt: str) -> list[dict[str, Any]]:
     报告里的 alerts / baseline，不伪造规则明细。
     """
 
-    db = DATA_PLATFORM / "data" / "ride_platform.db"
+    db = DATA_PLATFORM / "data" / "ecom_platform.db"
     if not dt or not db.exists():
         return []
     try:

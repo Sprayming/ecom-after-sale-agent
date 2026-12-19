@@ -1,4 +1,4 @@
-# 买家订单 AI 审批助手（buyer-order-refund-agent）
+# 电商售后 Agent（买家域 · buyer-order-refund-agent）
 
 面向电商买家订单签收 / 退款 / 签收记录 / 消费查询等高频审批场景的 AI 审批助手。**个人独立项目**：以真实业务痛点为原型，通过 Mock 买家域微服务复刻场景做技术验证。
 
@@ -13,7 +13,7 @@
 ## 技术栈
 
 - 后端：Python / FastAPI / SQLite（知识发布与审计）/ ChromaDB（向量检索）/ BM25 + RRF 融合
-- 前端：React 19 / TypeScript / Vite（审批对话台 + 管理后台 + Trace 面板）
+- 前端：React 19 / TypeScript / Vite（审批对话台 + 管理后台 + Trace 面板，浏览器标题「电商售后 Agent 调试后台」，买家端为「电商售后助手」）
 - 质量：pytest 98 项自动化测试 / 22 条评估样本（复杂查询 / 投诉 / 边界案例）
 
 ## 快速开始
@@ -51,6 +51,11 @@ cd backend && pytest
 - 支付消费 → 区间消费金额、订单笔数与退款金额占比
 - 前端买家下拉框为演示库内买家 ID（刘国强 / 韦志宁 / 顾宗峰），评测用 `eval-buyer`
 - 事实库路径可用 `BUYER_FACT_DB` 覆盖；接真实电商后端时只改 `BUYER_SERVICE_BASE_URL`，Agent 协议不动
+
+### 上游数据中台与库名
+
+- 上游数据中台 MySQL 库已统一改名为 `ecom_platform`，本地只读快照为 `ecom-data-platform/data/ecom_platform.db`；评测中心的数据质量明细直接读这份快照，不要再指向旧库名
+- 评测中心内部常量（`eval_center/collectors.py` 的 `RIDE_PY` / `RIDE_JAVA`）沿用旧命名，只是跨项目别名，实际指向 `ecom-nl2sql-python` / `ecom-nl2sql-java` 两个 ecom 项目；数据库一律读 `ecom_platform`
 
 ### 管理后台登录（内部员工）
 
