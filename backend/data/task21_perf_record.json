@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-18T14:15:57+00:00",
+  "generated_at": "2026-12-19T02:28:02+00:00",
   "environment": {
     "embedding": "local bge-small-zh-v1.5（真实向量，离线）",
     "chat_llm": "mock（规避平台限流；成本为本地估算口径）",
@@ -7,56 +7,56 @@
   },
   "scenarios": {
     "baseline_all_switches_off": {
-      "latency_ms": 15.1,
+      "latency_ms": 16.6,
       "cache_hit": false,
       "answer_path": "answer_with_citations",
       "cost": {
-        "prompt_tokens": 787,
+        "prompt_tokens": 814,
         "answer_tokens": 9,
-        "total_tokens": 796,
+        "total_tokens": 823,
         "token_source": "local_estimate",
         "usage_details": {},
-        "estimated_input_cost_cny": 0.000787,
+        "estimated_input_cost_cny": 0.000814,
         "estimated_output_cost_cny": 1.8e-05,
-        "estimated_total_cost_cny": 0.000805,
-        "context_chars": 1908,
+        "estimated_total_cost_cny": 0.000832,
+        "context_chars": 1962,
         "pricing_note": "模型平台未返回 usage 时使用本地 estimate_tokens 兜底；真实账单以平台计费为准。"
       }
     },
     "fusion_all_switches_on": {
-      "latency_ms": 11.0,
+      "latency_ms": 11.1,
       "cache_hit": false,
       "answer_path": "answer_with_citations",
       "fusion_sub_queries": [
         "订单买完未使用，可以退款吗 退款申请条件 不支持退款情形 退款申请流程 退款到账时效 已签收"
       ],
       "cost": {
-        "prompt_tokens": 786,
+        "prompt_tokens": 813,
         "answer_tokens": 9,
-        "total_tokens": 795,
+        "total_tokens": 822,
         "token_source": "local_estimate",
         "usage_details": {},
-        "estimated_input_cost_cny": 0.000786,
+        "estimated_input_cost_cny": 0.000813,
         "estimated_output_cost_cny": 1.8e-05,
-        "estimated_total_cost_cny": 0.000804,
-        "context_chars": 1906,
+        "estimated_total_cost_cny": 0.000831,
+        "context_chars": 1960,
         "pricing_note": "模型平台未返回 usage 时使用本地 estimate_tokens 兜底；真实账单以平台计费为准。"
       }
     },
     "retrieval_cache_hit": {
-      "latency_ms": 8.3,
+      "latency_ms": 8.5,
       "cache_hit": true,
       "answer_path": "answer_with_citations",
       "cost": {
-        "prompt_tokens": 786,
+        "prompt_tokens": 813,
         "answer_tokens": 9,
-        "total_tokens": 795,
+        "total_tokens": 822,
         "token_source": "local_estimate",
         "usage_details": {},
-        "estimated_input_cost_cny": 0.000786,
+        "estimated_input_cost_cny": 0.000813,
         "estimated_output_cost_cny": 1.8e-05,
-        "estimated_total_cost_cny": 0.000804,
-        "context_chars": 1906,
+        "estimated_total_cost_cny": 0.000831,
+        "context_chars": 1960,
         "pricing_note": "模型平台未返回 usage 时使用本地 estimate_tokens 兜底；真实账单以平台计费为准。"
       }
     }

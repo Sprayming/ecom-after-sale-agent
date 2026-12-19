@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-18T14:15:44+00:00",
+  "generated_at": "2026-12-19T02:27:55+00:00",
   "drill": "导入→驳回→通过→发布→灰度调整→权限拦截→回滚",
   "stage_after_sale_ids": [
     2,
@@ -17,11 +17,11 @@
       "actor": "seed",
       "action": "seed.completed",
       "target_type": "database",
-      "target_id": "/private/var/folders/w8/xn5yp5kj1vz68py0vzwdqnqm0000gn/T/pytest-of-sprayming/pytest-25/test_tr21_2_e2e_drill_audit_ti0/task21.db",
+      "target_id": "/private/var/folders/w8/xn5yp5kj1vz68py0vzwdqnqm0000gn/T/pytest-of-sprayming/pytest-28/test_tr21_2_e2e_drill_audit_ti0/task21.db",
       "before_state": null,
       "after_state": "{\"stable_release\": \"rel-0001\", \"candidate_release\": \"rel-0002\", \"gray_whitelist\": [\"buyer-gray-whitelist\"], \"gray_percent\": 20}",
       "comment": "演示数据播种完成",
-      "created_at": "2026-12-18T14:15:44+00:00"
+      "created_at": "2026-12-19T02:27:55+00:00"
     },
     {
       "id": 2,
@@ -32,7 +32,7 @@
       "before_state": "{\"content_hash\": \"a0df11668ca004cebc50085c516109f2b10719099d605891de8dd1cf8c79dff4\"}",
       "after_state": "{\"content_hash\": \"110da01b19efea820d7b0678fb42207119234b200d3021dc02887532619bc8a6\", \"version_no\": 2}",
       "comment": "sync 导入变更草稿（order-delivery.md）",
-      "created_at": "2026-12-18T14:15:44+00:00"
+      "created_at": "2026-12-19T02:27:55+00:00"
     },
     {
       "id": 3,
@@ -43,7 +43,7 @@
       "before_state": "{\"status\": \"draft\"}",
       "after_state": "{\"status\": \"submitted\"}",
       "comment": "",
-      "created_at": "2026-12-18T14:15:44+00:00"
+      "created_at": "2026-12-19T02:27:55+00:00"
     },
     {
       "id": 4,
@@ -54,7 +54,7 @@
       "before_state": "{\"status\": \"submitted\"}",
       "after_state": "{\"status\": \"draft\"}",
       "comment": "演练：补充条款生效说明",
-      "created_at": "2026-12-18T14:15:44+00:00"
+      "created_at": "2026-12-19T02:27:55+00:00"
     },
     {
       "id": 5,
@@ -65,7 +65,7 @@
       "before_state": "{\"status\": \"draft\"}",
       "after_state": "{\"status\": \"submitted\"}",
       "comment": "",
-      "created_at": "2026-12-18T14:15:44+00:00"
+      "created_at": "2026-12-19T02:27:55+00:00"
     },
     {
       "id": 6,
@@ -76,7 +76,7 @@
       "before_state": "{\"status\": \"submitted\"}",
       "after_state": "{\"status\": \"approved\"}",
       "comment": "演练：复核通过",
-      "created_at": "2026-12-18T14:15:44+00:00"
+      "created_at": "2026-12-19T02:27:55+00:00"
     },
     {
       "id": 7,
@@ -87,7 +87,7 @@
       "before_state": null,
       "after_state": "{\"release_no\": 3, \"status\": \"stable\", \"version_ids\": [\"doc-order-delivery-v2\"], \"gray_percent\": 0, \"superseded\": [\"rel-0001\", \"rel-0002\"]}",
       "comment": "E2E 演练：usage 改期条款全量发布",
-      "created_at": "2026-12-18T14:15:44+00:00"
+      "created_at": "2026-12-19T02:27:55+00:00"
     },
     {
       "id": 8,
@@ -98,7 +98,7 @@
       "before_state": "{\"status\": \"draft\"}",
       "after_state": "{\"status\": \"submitted\"}",
       "comment": "",
-      "created_at": "2026-12-18T14:15:44+00:00"
+      "created_at": "2026-12-19T02:27:55+00:00"
     },
     {
       "id": 9,
@@ -109,7 +109,7 @@
       "before_state": "{\"status\": \"submitted\"}",
       "after_state": "{\"status\": \"approved\"}",
       "comment": "演练：灰度放行",
-      "created_at": "2026-12-18T14:15:44+00:00"
+      "created_at": "2026-12-19T02:27:55+00:00"
     },
     {
       "id": 10,
@@ -120,7 +120,7 @@
       "before_state": null,
       "after_state": "{\"release_no\": 4, \"status\": \"candidate\", \"version_ids\": [\"doc-order-refund-v2\"], \"gray_percent\": 0, \"superseded\": []}",
       "comment": "E2E 演练：退款冷静期灰度",
-      "created_at": "2026-12-18T14:15:44+00:00"
+      "created_at": "2026-12-19T02:27:55+00:00"
     },
     {
       "id": 11,
@@ -131,7 +131,7 @@
       "before_state": "{\"gray_whitelist\": [], \"gray_percent\": 0}",
       "after_state": "{\"gray_whitelist\": [\"buyer-e2e-gray\"], \"gray_percent\": 10}",
       "comment": "调整灰度配置",
-      "created_at": "2026-12-18T14:15:44+00:00"
+      "created_at": "2026-12-19T02:27:55+00:00"
     },
     {
       "id": 12,
@@ -142,7 +142,7 @@
       "before_state": null,
       "after_state": "{\"role\": \"buyer\", \"declared_user_id\": \"buyer-e2e-rbac\", \"identity_source\": \"request_body_unsigned\", \"leaked_chunk_ids\": [\"internal-refund-playbook-s1\"], \"leaked_audiences\": [\"internal\"]}",
       "comment": "RBAC 最终断言拦截越权知识片段（操作人身份未经认证，declared_user_id 仅为声明值）",
-      "created_at": "2026-12-18T14:15:44+00:00"
+      "created_at": "2026-12-19T02:27:55+00:00"
     },
     {
       "id": 13,
@@ -153,7 +153,7 @@
       "before_state": "{\"status\": \"candidate\"}",
       "after_state": "{\"status\": \"rolled_back\", \"kind\": \"candidate_discarded\"}",
       "comment": "E2E 演练：灰度结束放弃",
-      "created_at": "2026-12-18T14:15:44+00:00"
+      "created_at": "2026-12-19T02:27:55+00:00"
     }
   ]
 }
