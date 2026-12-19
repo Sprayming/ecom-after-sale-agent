@@ -174,19 +174,19 @@ def _seed_rows() -> dict[str, list[tuple]]:
     # 运费一律用 compute_freight(省份, 重量) 生成，保证事实库与政策层口径一致。
     orders = [
         # —— 原有通用订单（品类无法识别，保留给订单/退款进度的历史演示）——
-        ("ORD-1001", DEMO_BUYER_ID, "生鲜套餐（周卡）", "unshipped", 129.00, _iso(-1), None, None,
+        ("ORD-1001", DEMO_BUYER_ID, "生鲜套餐（7天装）", "unshipped", 129.00, _iso(-1), None, None,
          "山东", 0.0, 1.0, "not_applicable", "not_shipped"),
         ("ORD-1002", DEMO_BUYER_ID, "次日达套餐", "signed", 89.00, _iso(-12), _iso(-6) + "T10:20:00", None,
          "山东", 0.0, 1.0, "not_applicable", "signed"),
         ("ORD-1003", DEMO_BUYER_ID, "周末生鲜套餐", "closed", 199.00, _iso(-40), None, _iso(-25),
          "山东", 0.0, 1.0, "not_applicable", "not_shipped"),
-        ("ORD-1004", DEMO_BUYER_ID, "生鲜套餐（月卡）", "refunded", 329.00, _iso(-20), _iso(-18) + "T09:05:00", None,
+        ("ORD-1004", DEMO_BUYER_ID, "生鲜套餐（30天装）", "refunded", 329.00, _iso(-20), _iso(-18) + "T09:05:00", None,
          "山东", 0.0, 1.0, "not_applicable", "signed"),
         ("ORD-2001", EVAL_BUYER_ID, "次日达套餐", "signed", 89.00, _iso(-10), _iso(-3) + "T18:40:00", None,
          "浙江", 0.0, 1.0, "not_applicable", "signed"),
         ("ORD-2002", EVAL_BUYER_ID, "周末生鲜套餐", "unshipped", 199.00, _iso(-2), None, None,
          "浙江", 0.0, 1.0, "not_applicable", "not_shipped"),
-        ("ORD-3001", "650910974085609", "生鲜套餐（周卡）", "signed", 129.00, _iso(-8), _iso(-4) + "T12:15:00", None,
+        ("ORD-3001", "650910974085609", "生鲜套餐（7天装）", "signed", 129.00, _iso(-8), _iso(-4) + "T12:15:00", None,
          "广西", 0.0, 1.0, "not_applicable", "signed"),
         ("ORD-3002", "650910974085609", "定时达套餐", "unshipped", 79.00, _iso(-1), None, None,
          "广西", 0.0, 1.0, "not_applicable", "not_shipped"),
@@ -197,8 +197,8 @@ def _seed_rows() -> dict[str, list[tuple]]:
         # 已核销免佣卡：规则 B 命中，退款申请已在售后单里被驳回。
         ("ORD-5001", DEMO_BUYER_ID, "免佣卡（7天）", "signed", 29.90, _iso(-5), _iso(-5) + "T09:30:00", None,
          "上海", 0.0, 0.0, "redeemed", "signed"),
-        # 未核销权益次卡：规则 B 未核销分支，有效期内可退。
-        ("ORD-5002", DEMO_BUYER_ID, "权益次卡（10次）", "unshipped", 59.00, _iso(-2), None, None,
+        # 未核销周卡：规则 B 未核销分支，有效期内可退。
+        ("ORD-5002", DEMO_BUYER_ID, "周卡（7天）", "unshipped", 59.00, _iso(-2), None, None,
          "浙江", 0.0, 0.0, "unredeemed", "not_shipped"),
         # 江浙沪包邮实物：运费恒为 0。
         ("ORD-5003", DEMO_BUYER_ID, "玻璃水 2L 装", "signed", 25.90, _iso(-4), _iso(-2) + "T15:10:00", None,
@@ -218,8 +218,8 @@ def _seed_rows() -> dict[str, list[tuple]]:
         # 评测买家：西藏偏远地区待发货实物，4kg → 42 元运费。
         ("ORD-5008", EVAL_BUYER_ID, "玻璃水 4L 装", "unshipped", 35.90, _iso(-1), None, None,
          "西藏", compute_freight("西藏", 4.0), 4.0, "not_applicable", "not_shipped"),
-        # 评测买家：未核销权益次卡，已签收但在 7 天窗口内 → 可退。
-        ("ORD-5009", EVAL_BUYER_ID, "权益次卡（5次）", "signed", 39.00, _iso(-1), _iso(-1) + "T09:10:00", None,
+        # 评测买家：未核销月卡，已签收但在 7 天窗口内 → 可退。
+        ("ORD-5009", EVAL_BUYER_ID, "月卡（30天）", "signed", 39.00, _iso(-1), _iso(-1) + "T09:10:00", None,
          "上海", 0.0, 0.0, "unredeemed", "signed"),
     ]
     after_sales = [
@@ -244,7 +244,7 @@ def _seed_rows() -> dict[str, list[tuple]]:
             "AS-90001", "ORD-5001", DEMO_BUYER_ID, 29.90, "rejected",
             _iso(-4), _iso(-4), "权益卡购买后即生效，核销代表权益已使用", "",
         ),
-        # 规则 B 案例：未核销权益次卡申请退款处理中（可退）。
+        # 规则 B 案例：未核销周卡申请退款处理中（可退）。
         (
             "AS-90002", "ORD-5002", DEMO_BUYER_ID, 59.00, "processing",
             _iso(-1), None, "", "招商银行****8821",

@@ -502,7 +502,7 @@ def test_l19_pre_tool_order_candidates_from_context(monkeypatch, _patch_embeddin
         "我的签收记录呢",
         runtime_context={
             "currentUserOrders": [
-                {"orderId": "ORD-1001", "name": "生鲜套餐（周卡）", "status": "unshipped"},
+                {"orderId": "ORD-1001", "name": "生鲜套餐（7天装）", "status": "unshipped"},
                 {"orderId": "ORD-1002", "name": "次日达套餐", "status": "signed"},
             ]
         },

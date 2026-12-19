@@ -34,11 +34,12 @@ def _hours_ago(hours: int) -> str:
 
 
 def test_classify_virtual_cards():
-    """免佣/飞涨/次卡 → virtual（权益卡）。"""
+    """免佣/飞涨/周卡/月卡 → virtual（权益卡）。"""
 
     assert classify_product_category("免佣卡（7天）") == "virtual"
     assert classify_product_category("飞涨卡（30天）") == "virtual"
-    assert classify_product_category("权益次卡（10次）") == "virtual"
+    assert classify_product_category("周卡（7天）") == "virtual"
+    assert classify_product_category("月卡（30天）") == "virtual"
 
 
 def test_classify_physical_goods():
@@ -53,7 +54,7 @@ def test_classify_physical_goods():
 def test_classify_unknown_without_keywords():
     """没有关键字（或没给商品名）→ unknown，交回通用规则。"""
 
-    assert classify_product_category("生鲜套餐（周卡）") == "unknown"
+    assert classify_product_category("生鲜套餐（7天装）") == "unknown"
     assert classify_product_category(None) == "unknown"
 
 
@@ -122,7 +123,7 @@ def test_unredeemed_virtual_card_is_refundable_within_window():
         order_status="signed",
         signed_at=_hours_ago(24),
         order_id="ORD-5009",
-        product_name="权益次卡（5次）",
+        product_name="月卡（30天）",
         province="上海",
         order_amount=39.0,
         redeem_status="unredeemed",
