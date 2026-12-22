@@ -50,7 +50,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   });
   if (!response.ok) {
     // FastAPI 错误体形如 {detail: string | {...}}，原样抛给调用方展示。
-    let detail: unknown = null;
+    // 两条分支都会重新赋值，这里不设初值。
+    let detail: unknown;
     try {
       detail = (await response.json()).detail ?? null;
     } catch {

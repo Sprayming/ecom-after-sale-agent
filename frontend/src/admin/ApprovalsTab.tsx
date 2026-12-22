@@ -1,6 +1,6 @@
 // 退款审批待办（运营/主管/测试）：买家发起的高风险退款单在这里人工把关。
 // 通过/驳回都会恢复挂起的 LangGraph 图；驳回必须写理由（后端 422 兜底）。
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { decideApproval, formatApiError, listApprovals } from "../lib/adminClient";
 import type { RefundApprovalView } from "../types/api";
 
@@ -17,13 +17,13 @@ export function ApprovalsTab() {
   const [error, setError] = useState("");
   const [busyId, setBusyId] = useState("");
 
-  async function refresh() {
+  const refresh = useCallback(async () => {
     setRows(await listApprovals(status));
-  }
+  }, [status]);
 
   useEffect(() => {
     refresh().catch((err) => setError(formatApiError(err)));
-  }, [status]);
+  }, [refresh]);
 
   async function decide(row: RefundApprovalView, approved: boolean) {
     let comment = "";

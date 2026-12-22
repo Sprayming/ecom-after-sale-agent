@@ -1,6 +1,6 @@
 // 工单（客服/主管/测试）：买家在运行时提交报障/投诉，落到客服账号处理。
 // 状态流转 open（待处理）→ processing（处理中）→ resolved（已解决）。
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { formatApiError, listTickets, updateTicket } from "../lib/adminClient";
 import type { SupportTicketView } from "../types/api";
 
@@ -22,13 +22,13 @@ export function TicketsTab() {
   const [error, setError] = useState("");
   const [busyId, setBusyId] = useState("");
 
-  async function refresh() {
+  const refresh = useCallback(async () => {
     setRows(await listTickets(status || undefined));
-  }
+  }, [status]);
 
   useEffect(() => {
     refresh().catch((err) => setError(formatApiError(err)));
-  }, [status]);
+  }, [refresh]);
 
   async function run(ticketId: string, action: () => Promise<unknown>) {
     setBusyId(ticketId);
