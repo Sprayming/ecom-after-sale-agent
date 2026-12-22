@@ -1,10 +1,15 @@
 // 评测（只读）：展示最新一次意图识别对照结果，不在后台触发跑分。
 import { useEffect, useState } from "react";
+import { ConfigProvider, Table, Tag } from "antd";
+import zhCN from "antd/locale/zh_CN";
+import type { ColumnsType } from "antd/es/table";
 import {
+  type IntentEvalFailure,
   type IntentEvalReport,
   formatApiError,
   getIntentEvalReport,
 } from "../lib/adminClient";
+import { EvalChart } from "../components/EvalChart";
 import { ErrorBanner } from "./ui";
 
 const PROVIDER_LABELS: Record<string, string> = {
@@ -21,6 +26,26 @@ function percent(value: number): string {
 function latency(value: number): string {
   return value > 0 ? `${Math.round(value)} ms` : "—";
 }
+
+// 失败样本可能上百条，表格交给 antd 托管分页与横向滚动，省掉手写分页状态。
+const FAILURE_COLUMNS: ColumnsType<IntentEvalFailure> = [
+  {
+    title: "方案",
+    dataIndex: "provider",
+    width: 150,
+    render: (value: string) => <Tag color="blue">{PROVIDER_LABELS[value] ?? value}</Tag>,
+  },
+  { title: "样本", dataIndex: "case_id", width: 120, className: "cell-sub" },
+  { title: "买家原话", dataIndex: "message" },
+  { title: "期望意图", dataIndex: "expected", width: 140 },
+  { title: "实际判定", dataIndex: "actual", width: 140 },
+  {
+    title: "标签",
+    dataIndex: "tags",
+    width: 180,
+    render: (value: string) => (value ? <Tag>{value}</Tag> : "—"),
+  },
+];
 
 export function EvalTab() {
   const [report, setReport] = useState<IntentEvalReport | null>(null);
@@ -94,34 +119,26 @@ export function EvalTab() {
         </tbody>
       </table>
 
+      <h3 className="admin-section-title">方案对照图</h3>
+      <EvalChart providers={report.providers} />
+
       <h3 className="admin-section-title">失败样本（{report.failures.length}）</h3>
       {report.failures.length === 0 ? (
         <p className="admin-hint">本次对照没有失败样本。</p>
       ) : (
-        <table className="admin-table">
-          <thead>
-            <tr>
-              <th>方案</th>
-              <th>样本</th>
-              <th>买家原话</th>
-              <th>期望意图</th>
-              <th>实际判定</th>
-              <th>标签</th>
-            </tr>
-          </thead>
-          <tbody>
-            {report.failures.map((failure) => (
-              <tr key={`${failure.provider}-${failure.case_id}`}>
-                <td>{PROVIDER_LABELS[failure.provider] ?? failure.provider}</td>
-                <td className="cell-sub">{failure.case_id}</td>
-                <td>{failure.message}</td>
-                <td>{failure.expected}</td>
-                <td>{failure.actual}</td>
-                <td className="cell-sub">{failure.tags}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <ConfigProvider locale={zhCN}>
+          <Table<IntentEvalFailure>
+            rowKey={(row) => `${row.provider}-${row.case_id}`}
+            size="small"
+            columns={FAILURE_COLUMNS}
+            dataSource={report.failures}
+            pagination={{
+              pageSize: 10,
+              hideOnSinglePage: true,
+              showTotal: (total) => `共 ${total} 条失败样本`,
+            }}
+          />
+        </ConfigProvider>
       )}
 
       <p className="admin-hint">
