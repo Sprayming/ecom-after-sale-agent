@@ -118,3 +118,21 @@ backend/
 frontend/
   src/           # 对话台 / 管理后台 / Trace 调试台
 ```
+
+## 开发流程
+
+改动一律走「分支 + Pull Request」，不直接推 `main`：
+
+```bash
+git checkout -b feat/xxx        # 或 docs/xxx、fix/xxx、refactor/xxx
+# ... 修改 ...
+cd backend && pytest            # 涉及代码时，合并前必须本地全绿
+git push -u origin feat/xxx
+gh pr create --fill
+```
+
+- **分支命名**：`feat/` 新功能、`fix/` 修复、`docs/` 文档、`refactor/` 重构
+- **提交信息**：`type(scope): 摘要`，与仓库现有提交保持一致
+- **PR 正文**必须写清两件事：改了什么、怎么验证（测试命令与关键输出，或界面截图）
+- **合并方式**：squash merge，保持 `main` 历史线性；合并后删除远端与本地分支
+- **审批与回滚**：涉及退款资格、运费承担等策略改动时，PR 里需附上对应测试用例；上线后异常按 `store/` 的发布记录回滚
