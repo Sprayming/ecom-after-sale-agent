@@ -27,3 +27,6 @@ rag-platform-tech-notes.md
 
 # 课程环境配置（含密钥，不入库）
 course.env
+
+# 评测中心渲染产物，可重新生成，不入版本库
+backend/eval_center/reports/

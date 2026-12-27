@@ -147,7 +147,7 @@
         },
         {
           "case_id": "promo-06",
-          "message": "新司机有什么福利？",
+          "message": "新买家有什么福利？",
           "expected": "promotion_consult",
           "actual": "unknown",
           "tags": "paraphrase",
@@ -187,7 +187,7 @@
         },
         {
           "case_id": "product-08",
-          "message": "我是夜班司机，买哪种卡合适？",
+          "message": "我是老买家，买哪种卡合适？",
           "expected": "product_consult",
           "actual": "unknown",
           "tags": "paraphrase",
